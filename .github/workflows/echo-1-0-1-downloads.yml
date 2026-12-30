@@ -1,0 +1,104 @@
+name: Stage verified Echo 1.0.1 downloads
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: echo-local-v101-downloads
+
+jobs:
+  stage:
+    if: >-
+      github.repository == 'eric03145100-tech/Echo-Local' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: eric03145100-tech/Echo-Local
+      SOURCE: 873e3009aff7845218d4ff579dbaca33214e88be
+      RELEASE: 504226142
+      RUN: 52795042479
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/v1.0.1
+          persist-credentials: false
+      - name: Check tag, draft and trusted installer run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          gh api "repos/$GH_REPO/releases/$RELEASE" | jq -e '.draft and .tag_name=="v1.0.1"'
+          gh api "repos/$GH_REPO/actions/runs/$RUN" | jq -e --arg sha "$SOURCE" \
+            '.head_sha==$sha and .head_branch=="v1.0.1" and .event=="workflow_dispatch" and
+             .path==".github/workflows/echo-1-0-1.yml"'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build the portable Linux and static web archives from the tag
+        run: |
+          set -euo pipefail
+          mkdir -p out linux
+          CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -ldflags='-s -w -buildid=' -o linux/EchoLocal main.go background.go
+          linux/EchoLocal --headless &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for path in index.html app.js network.js codec/decoder.wasm; do
+            curl --retry-connrefused --retry 5 -fsS "http://127.0.0.1:48931/$path" | cmp - "web/$path"
+          done
+          printf '%s\n' '執行 EchoLocal，結束前請先儲存。Linux 版請在瀏覽器中錄音。' > linux/README.txt
+          (cd linux && zip -q ../out/EchoLocal-1.0.1-Linux-x64.zip EchoLocal README.txt)
+          git archive --format=zip --output=out/EchoLocal-1.0.1-Web.zip HEAD:web
+      - name: Collect only packages from successful platform tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" > jobs.json
+          for platform in Windows Android Mac-arm64 Mac-amd64; do
+            attempt=$(jq -r --arg name "Test $platform" '.jobs[] | select(.name==$name and .conclusion=="success") | .run_attempt' jobs.json)
+            if [[ ! "$attempt" =~ ^[0-9]+$ ]]; then
+              echo "::notice::No successful result yet for $platform"
+              continue
+            fi
+            gh run download "$RUN" --name "EchoLocal-1.0.1-$platform-$attempt" --dir "artifacts/$platform"
+            if [[ "$platform" == Android ]]; then
+              cp artifacts/Android/EchoLocal-1.0.1-Android{.apk,-Tests.zip} out/
+            else
+              cp "artifacts/$platform/EchoLocal-1.0.1-$platform.zip" out/
+            fi
+          done
+      - name: Add missing assets to this draft only and verify their digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          for asset in EchoLocal-*; do
+            test -s "$asset" && test ! -L "$asset"
+            unzip -tq "$asset"
+          done
+          gh api "repos/$GH_REPO/releases/$RELEASE" > release.json
+          jq -e '.draft and .tag_name=="v1.0.1"' release.json
+          for asset in EchoLocal-*; do
+            if ! jq -e --arg n "$asset" '.assets[] | select(.name==$n)' release.json >/dev/null; then
+              gh release upload v1.0.1 "$asset"
+              sum=$(sha256sum "$asset" | cut -d' ' -f1)
+              gh api "repos/$GH_REPO/releases/$RELEASE" | jq -e --arg n "$asset" --arg h "sha256:$sum" \
+                '.assets[] | select(.name==$n and .state=="uploaded" and .digest==$h) | .name'
+            fi
+          done
+          gh api "repos/$GH_REPO/releases/$RELEASE" | jq -r '.assets | sort_by(.name)[] |
+            select(.name|startswith("EchoLocal-")) | (.digest|ltrimstr("sha256:"))+"  "+.name' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if [[ $(wc -l < SHA256SUMS.txt) == 7 ]] && ! jq -e '.assets[] | select(.name=="SHA256SUMS.txt")' release.json >/dev/null; then
+            gh release upload v1.0.1 SHA256SUMS.txt
+          fi
