@@ -25,7 +25,7 @@ jobs:
         id: hashes
         run: |
           set -euo pipefail
-          for v in 9.4 9.5; do
+          for v in 9.6 9.7; do
             url="https://github.com/eric03145100-tech/Echo-Local/releases/download/v$v.0"
             apk="EchoLocal-$v-Android.apk"
             curl -fsSL --retry 3 --max-time 180 "$url/$apk" -o "$apk"
@@ -37,9 +37,16 @@ jobs:
           done
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile('EchoLocal-9.5-Android.apk') as a:
+          with zipfile.ZipFile('EchoLocal-9.7-Android.apk') as a:
               for file in ['assets/index.html','assets/app.js','assets/voice.js','assets/academic.json']:
                   assert a.getinfo(file).file_size > 0, file
+              adapters=[f for f in a.namelist() if f.startswith('assets/') and f.endswith('.gguf')]
+              assert len(adapters)==4, adapters
+              for f in adapters:
+                  assert 24<a.getinfo(f).file_size<130*1024, f
+                  data=a.read(f)
+                  assert data.startswith(b'GGUF') and b'adapter.type' in data and b'lora' in data, f
+              print('Four bundled LoRA adapters located')
               present=any('語音微調'.encode() in a.read(f) for f in a.namelist()
                           if f.startswith('assets/') and f.endswith(('.js','.mjs','.html')))
               print('Speech tuning label in packaged code:',present)
@@ -56,7 +63,7 @@ jobs:
           fi
           echo "Using Android Build Tools ${bt##*/}"
           expected='1149be495fdaab6a35e8e295c535cd5db9afb6f35efb8fee71a868ac076f435f'
-          for v in 9.4 9.5; do
+          for v in 9.6 9.7; do
             apk="EchoLocal-$v-Android.apk"
             echo "Verifying $apk"
             "$bt/apksigner" verify --verbose --print-certs-pem "$apk" > "$v.cert" || {
@@ -115,18 +122,18 @@ jobs:
             adb shell settings put global "$setting" 0
           done
 
-      - name: Install 9.4 and upgrade to 9.5 without uninstalling
+      - name: Install 9.6 and upgrade to 9.7 without uninstalling
         id: upgrade
         run: |
           set -euo pipefail
-          adb install -g EchoLocal-9.4-Android.apk
+          adb install -g EchoLocal-9.6-Android.apk
           adb shell dumpsys package "$APP" > before.txt
-          grep -F 'versionName=9.4.0' before.txt
+          grep -F 'versionName=9.6.0' before.txt
           uid=$(adb shell pm list packages -U "$APP")
           [[ "$uid" == "package:$APP uid:"* ]]
-          adb install -r -g EchoLocal-9.5-Android.apk
+          adb install -r -g EchoLocal-9.7-Android.apk
           adb shell dumpsys package "$APP" > after.txt
-          grep -F 'versionName=9.5.0' after.txt
+          grep -F 'versionName=9.7.0' after.txt
           [[ "$uid" == "$(adb shell pm list packages -U "$APP")" ]]
           grep -F 'android.permission.RECORD_AUDIO: granted=true' after.txt
 
