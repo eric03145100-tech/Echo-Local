@@ -1,10 +1,12 @@
 import {connectPanel,askConnected,connectedName,disconnectAll} from './connections.js'
 import {networkOn,networkSession,mountNetwork,offlineMessage} from './network.js'
 import {liveModels,direct} from './direct.js'
-import {personal} from './personal.js'
+import {picker,selectedPack,remember} from './open-models.mjs'
 import {manual,vendors,plan,runPlan} from './router.mjs'
-const modes={zero:'零費用',local:'本機模型',cloud:'指定雲端',auto:'自動選擇',mine:'我的 AI 帳號'}
-let mode='zero',first='',keys={},alive=null
+const modes={local:'內建開源模型',zero:'原文與詞庫',cloud:'指定雲端',auto:'自動選擇',mine:'我的 AI 帳號'}
+let pack=selectedPack()
+export const usingOpen=()=>mode==='local'&&!!pack
+let mode=pack?'local':'zero',first='',keys={},alive=null
 export const modelBusy=()=>Boolean(alive)
 const $=id=>document.getElementById(id)
 const stats=()=>JSON.parse(localStorage.echoVotes||'{}')
@@ -22,11 +24,12 @@ function panel(title){
 }
 export const useExtracts=()=>mode==='zero'
 function refresh(){
- document.querySelectorAll('.aiChoose').forEach(b=>b.textContent='AI · '+(mode==='mine'?connectedName():mode==='cloud'?chosenName:modes[mode])+' ▾')
+ document.querySelectorAll('.aiChoose').forEach(b=>b.textContent='AI · '+(mode==='zero'?'選模型':usingOpen()?pack.name:mode==='mine'?connectedName():mode==='cloud'?chosenName:modes[mode])+' ▾')
+ window.dispatchEvent(new Event('echo-model'))
  if($('engine5'))$('engine5').hidden=mode!=='zero'||$('kind10')?.value==='general'
 }
 export function mount(b){
- b.classList.add('aiChoose');b.onclick=settings;refresh()
+ b.classList.add('aiChoose');b.onclick=()=>settings(mode==='zero'?'local':mode);refresh()
 }
 let models=[],preferred='',chosenName='',blocked=new Map(),allowZen=true
 async function scan(){
@@ -40,26 +43,32 @@ async function scan(){
   return data.failed
  }catch{models=[];return ['router','zen','nvidia']}
 }
-function forgetAccounts(){
-  disconnectAll();keys={};first='';mode='zero';models=[]
+function forgetAccounts(reset=false){
+  disconnectAll();keys={};first='';models=[];if(reset||!usingOpen()){mode='zero';remember(null);pack=null}
   for(const d of document.querySelectorAll('dialog.modelPanel[open]'))d.close()
   refresh()
 }
 window.addEventListener('echo-network',()=>{if(!networkOn())forgetAccounts()})
-window.addEventListener('pagehide',forgetAccounts)
+window.addEventListener('pagehide',()=>forgetAccounts())
 export function settings(start){
  const d=panel('AI 模型')
  const select=add('select',d,'');select.ariaLabel='運作模式'
  for(const [k,v] of Object.entries(modes)){
   const option=new Option(v,k)
-  option.disabled=k!=='zero'&&!networkOn()
+  option.disabled=!['zero','local'].includes(k)&&!networkOn()
   select.add(option)
  }
- const enable=()=>{for(const opt of select.options)opt.disabled=opt.value!=='zero'&&!networkOn();render()}
+ const enable=()=>{for(const opt of select.options)opt.disabled=!['zero','local'].includes(opt.value)&&!networkOn();render()}
  window.addEventListener('echo-network',enable)
  d.addEventListener('close',()=>window.removeEventListener('echo-network',enable),{once:true})
- select.value=start==='mine'&&networkOn()?'mine':mode
+ select.value=start==='local'?'local':start==='mine'&&networkOn()?'mine':mode
  const detail=add('p',d,'')
+ const builtIn=add('div',d,'')
+ const updatePacks=picker(builtIn,{
+  current:()=>usingOpen()?pack:null,online:networkOn,
+  use:m=>{pack=m;mode='local';remember(m);refresh();d.close()},
+  removed:()=>{pack=null;mode='zero';remember(null);refresh()}
+ })
  const mine=add('div',d,'')
  let chooseAccount
  if(start==='mine'&&!networkOn()){
@@ -92,7 +101,9 @@ export function settings(start){
  let started=false,pool=[]
  function render(){
   const v=select.value,single=v==='cloud',m=pool.find(x=>x.id===choices.value)
-  detail.textContent=!networkOn()?'請先開啟上方聯網開關，再選「我的 AI 帳號」連結 GPT、Gemini、Claude 或 OpenRouter。離線仍可查筆記。':{mine:'',zero:'問筆記使用本機原文或 E5。一般問答在聯網時可逐次確認使用免費端點。',local:'Qwen2.5 0.5B · 實驗版。每次先試跑，限短文，可能使分頁重載。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'每次先查免費清單。依優先順序與評分切換，最多嘗試六個模型，最後列出本機原文。'}[v]
+  builtIn.hidden=v!=='local';save.hidden=!builtIn.hidden
+  if(!builtIn.hidden)updatePacks()
+  detail.textContent={mine:'',zero:'直接查筆記或用 E5 排序。聯網時，一般問題可逐次確認送出。',local:'不用帳號或 API 金鑰。首次下載請開聯網，之後可離線切換。問題與筆記留在裝置。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'查詢免費清單，依優先順序與評分嘗試，最多六個模型。'}[v]
   mine.hidden=v!=='mine'||!networkOn()
   if(!mine.hidden)chooseAccount??=connectPanel(mine,()=>{
    if(mode==='mine'){mode='zero';refresh()}
@@ -127,7 +138,7 @@ export function settings(start){
   if(select.value!=='zero'&&!networkOn())return warn.textContent=offlineMessage
   if(select.value==='mine'){
    if(!chooseAccount?.())return warn.textContent='請先連結帳號並選取模型。'
-   mode='mine';refresh();d.close();return
+   mode='mine';remember(null);refresh();d.close();return
   }
   let next={}
   const chosen=pool.find(m=>m.id===choices.value)
@@ -145,12 +156,12 @@ export function settings(start){
   }
   if(select.value==='cloud'){first=chosen.id;chosenName=chosen.name}
   for(const v of Object.keys(next))if(keys[v]!==next[v])blocked.delete(v)
-  preferred=pref.value;allowZen=zen.checked;keys=next;mode=select.value;refresh();d.close()
+  preferred=pref.value;allowZen=zen.checked;keys=next;mode=select.value;remember(null);pack=null;refresh();d.close()
  }
  const count=Object.values(stats()).flat().reduce((a,b)=>a+b,0)
  add('p',d,'本機選模學習 · '+count+' 次評分。只儲存各任務的好評與負評次數，不修改供應商模型。')
  add('button',d,'清除評分').onclick=()=>{localStorage.removeItem('echoVotes');d.close()}
- add('button',d,'清空金鑰並回到零費用').onclick=forgetAccounts
+ add('button',d,'清空金鑰並回到原文').onclick=()=>forgetAccounts(true)
 }
 function consent(list,prompt,general){
  const d=panel('確認本次傳送')
@@ -164,33 +175,44 @@ function consent(list,prompt,general){
  })
 }
 async function local(prompt,general){
- if(!networkOn())return {log:[offlineMessage]}
- const interrupted=localStorage.echoTrial==='running'
- if(!confirm((interrupted?'上次未正常結束，建議取消。\n':'')+'首次從 Hugging Face 載入約 520 MB，執行需更多記憶體，分頁可能重載。請先備份。只處理前 900 字，結果可能截斷。開始試跑？'))return {}
- const d=panel('本機 Qwen'),status=add('p',d,'準備中…')
- localStorage.echoTrial='running'
- try{
-  const w=new Worker('./local-qwen.js',{type:'module'})
-  return await new Promise(resolve=>{
-   const finish=r=>{clearTimeout(timer);w.terminate();resolve(r)}
-   const fail=()=>finish({log:['試跑取消或未完成']})
-   const timer=setTimeout(fail,180000)
-   d.addEventListener('close',fail,{once:true})
-   w.onerror=fail;w.onmessage=({data})=>{
-    if(data.status)status.textContent=data.status
-    else if(data.warning)finish({log:[data.warning]})
-    else if(data.answer)finish({answer:data.answer,label:'Qwen 0.5B · 本機短文（前 900 字）'})
-    else fail()
-   }
-   w.postMessage({prompt:prompt.slice(0,900),general,weights:general?null:personal()})
-  })
- }catch{return {log:['無法載入 Qwen']}}
- finally{localStorage.removeItem('echoTrial');d.close()}
+ const m=pack
+ if(!m)return {log:['請先選擇內建開源模型。']}
+ const task=async lock=>{
+  if(!lock)return {log:['另一個分頁正在使用模型。請等候它完成。']}
+  const prior=localStorage.echoModelInUse
+  if(prior&&!confirm('上次生成未正常結束。若分頁曾關閉，建議改選較小的模型。仍要使用 '+m.name+'？'))return {log:['已取消。']}
+  const d=panel(m.name)
+  d.querySelector('.netSwitch').hidden=true
+  const status=add('p',d,'正在核對模型檔…');status.role='status'
+  d.querySelector('button:last-child').textContent='取消'
+  const controller=new AbortController(),signal=controller.signal
+  const stop=()=>controller.abort()
+  d.addEventListener('close',stop,{once:true})
+  window.addEventListener('pagehide',stop,{once:true})
+  const timer=setTimeout(stop,10*60*1000)
+  try{
+   localStorage.echoModelInUse=m.id
+   const [{modelFile},{generate}]=await Promise.all([import('./model-cache.mjs'),import('./model-run.js')])
+   const file=await modelFile(m)
+   if(!file)return {log:['未找到可驗證的模型。請至「內建開源模型」移除舊檔後重新下載。']}
+   signal.throwIfAborted()
+   const result=await generate(m,file,prompt,general,signal,text=>status.textContent=text)
+   if(signal.aborted)return {log:['已停止生成。']}
+   if(result.answer&&globalThis.OpenCC)result.answer=OpenCC.Converter({from:'cn',to:'tw'})(result.answer)
+   return result
+  }catch(e){return {log:[signal.aborted?'已停止生成。':/^[\u3400-\u9fff]/.test(e.message)?e.message:'裝置無法完成這次回答，請嘗試較小的模型。']}}
+  finally{
+   clearTimeout(timer);window.removeEventListener('pagehide',stop)
+   d.removeEventListener('close',stop);d.close()
+   localStorage.removeItem('echoModelInUse')
+  }
+ }
+ return navigator.locks?.request?navigator.locks.request('echo-generation-v1',{ifAvailable:true},task):task(true)
 }
 export async function answerAI(task,instruction,source){
  const general=task==='一般問答'
  if(!general&&mode==='zero')return {}
- if(!networkOn())return {log:[offlineMessage]}
+ if(!usingOpen()&&!networkOn())return {log:[offlineMessage]}
  const gate=networkSession()
  // The no-key route is opt-in for general questions only. It receives no library data.
  const anonymous=general&&mode==='zero'

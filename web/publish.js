@@ -47,6 +47,7 @@ function blocks(s,review,{priority,clock,learned}){
  const voice=rows.filter(e=>e.kind==='錄音初稿'||e.kind==='精轉')
  const highlights=content.filter(priority)
  out.push(['title',s.title||s.course||kind])
+ if(Array.isArray(s.tags)&&s.tags.length)p(s.tags.slice(0,20).map(t=>'#'+String(t).slice(0,48)).join('　'))
  p([s.course,kind,'錄音 '+clock(s.length),rows.length+' 筆紀錄'].filter(Boolean).join('　·　'))
  p('每筆資料以 # 編號連回文末原始紀錄。語音初稿、圖片辨識和 AI 草稿仍需核對。')
  if(s.failed||s.parts&&!voice.length||rows.some(e=>e.unknown||e.kind==='未讀取'))p('本堂有尚未確認的內容，請參閱末尾核對清單。')

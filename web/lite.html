@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echo 輕量版 · 錄音與筆記</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4eb;color:#123938;font:16px/1.55 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:14px}header{padding:6px 0 16px}strong{font:700 30px Georgia,serif}strong span{color:#c94a30}header a{float:right;color:#14564d;padding:10px 0}section{padding:20px;border-radius:17px;background:#fffef9;margin:0 0 15px}section:first-child{background:#123938;color:white}h1{font-size:19px;margin:0 0 8px}p{font-size:14px;margin:8px 0}button,.button,a.button{font:inherit;display:inline-block;text-align:center;color:#123938;background:#fbfaf4;padding:10px;border-radius:10px;border:1px solid #cddad3;min-height:44px;margin:3px 4px 3px 0;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:default}#start{background:#ae3925;color:white;border-color:#ae3925}#time{font-size:33px;font-variant-numeric:tabular-nums}input,textarea,audio{width:100%;font:inherit;display:block;margin:6px 0 12px}input,textarea{padding:10px;border:1px solid #bfd0c9;background:white;border-radius:10px;color:inherit}textarea{min-height:220px;resize:vertical}input[type=file]{background:none;padding:6px;min-height:44px}#status,#memoState{overflow-wrap:anywhere}#paper,[hidden]{display:none!important}.hint{color:#475e58}footer{font-size:14px;color:#425d57}#saveText{background:#123938;color:white}@media(min-width:760px){article{display:flex;align-items:flex-start}section{width:56%;min-width:0}section:first-child{width:44%;margin-right:16px}textarea{min-height:270px}}@media(max-width:380px),(max-height:450px){main{padding:9px}section{padding:12px}header{padding:0 0 6px}button,.button{padding:8px 7px}}@media print{main{display:none}#paper{display:block!important;white-space:pre-wrap;word-wrap:break-word;color:black;font:16px/1.7 sans-serif}}
+</style></head>
+<body><main><header><a href="./index.html">返回完整版 ↗</a><strong>Echo<span>.</span></strong>　輕量版</header>
+<noscript>請開啟 JavaScript 才能儲存筆記與錄音。</noscript>
+<article><section><h1>錄音</h1><div id="time">00:00:00</div>
+<button id="start">開始錄音</button><button id="pause" disabled>暫停</button><button id="stop" disabled>結束</button>
+<p id="status" role="status">請保持螢幕亮著並留在本頁。鎖屏、切換程式或關閉網頁可能中斷錄音。</p>
+<audio id="audio" controls hidden></audio>
+<a id="download" class="button" hidden>下載原音</a>
+<label for="file" style="display:block;margin-top:12px">匯入錄音或純文字</label>
+<input id="file" type="file" accept="audio/*,.m4a,.webm,.wav,.mp3,.txt,text/plain">
+<p id="storage" role="status"></p></section>
+<section><h1>隨手筆記</h1>
+<label>標題<input id="title" maxlength="150" placeholder="今天的課堂"></label>
+<label>自訂標籤<input id="tags" placeholder="例如 生物、期中考"></label>
+<label>筆記<textarea id="note" placeholder="記下重要觀念、問題與作業"></textarea></label>
+<p id="memoState" class="hint" role="status"></p><button id="saveText">下載文字</button><button id="print">列印</button></section></article>
+<footer>本頁不下載 AI 模型。每個瀏覽器只保留一份草稿與最近一個音檔，和完整版分開儲存。清除網站資料或使用私密瀏覽可能遺失內容。請先下載原音與文字，再至完整版匯入錄音及 TXT 教材。錄音前請取得同意，錄音期間請留在本頁並保持螢幕亮著。</footer>
+</main><div id="paper"></div>
+<script>
+(function(){
+'use strict';
+function el(k){return document.getElementById(k)}
+function tell(text){el('status').textContent=text}
+var keys=['title','tags','note'],draft='echo-lite-draft-v1',dirty=false,db=null,clip=null,url='',pending=0,unsafe=false,revision=0;
+var rec=null,stream=null,parts=[],busy=false,started=0,elapsed=0,timer,URLapi=window.URL||window.webkitURL;
+var canRecord=!!(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+function memo(){
+ var data={};keys.forEach(function(k){data[k]=el(k).value});
+ try{localStorage.setItem(draft,JSON.stringify(data));dirty=false;el('memoState').textContent='草稿已保存在本機'}
+ catch(e){dirty=true;el('memoState').textContent='無法自動保存，請下載文字。'}
+}
+try{var old=JSON.parse(localStorage.getItem(draft)||'{}');keys.forEach(function(k){el(k).value=old[k]||''})}catch(e){el('memoState').textContent='無法讀取草稿，請另存文字。'}
+keys.forEach(function(k){el(k).oninput=memo});
+function content(){return [el('title').value,el('tags').value?'標籤　'+el('tags').value:'',el('note').value].join('\n\n')}
+function name(){return (el('title').value||'Echo').replace(/[\\/:*?"<>|]/g,'_')}
+el('saveText').onclick=function(){
+ var a=document.createElement('a');a.href=URLapi.createObjectURL(new Blob(['\ufeff'+content()],{type:'text/plain;charset=utf-8'}));a.download=name()+'.txt';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URLapi.revokeObjectURL(a.href)},30000)
+};
+el('print').onclick=function(){el('paper').textContent=content();window.print()};
+function warn(){el('storage').textContent='本機音檔備援不可用，請下載原音。'}
+function display(blob,ext,store){
+ clip=blob;if(url)URLapi.revokeObjectURL(url);url=URLapi.createObjectURL(blob);
+ var audio=el('audio'),link=el('download');audio.src=url;audio.hidden=false;link.href=url;link.download=name()+'.'+ext;link.hidden=false;
+ if(!store)return;
+ revision++;unsafe=true;
+ var version=revision;
+ function stash(value){
+  if(version!==revision)return;
+  function fallback(){
+   if(version!==revision)return;
+   if(value.bytes||blob.size>33554432){warn();return}
+   try{
+    var reader=new FileReader();reader.onerror=warn;
+    reader.onload=function(){stash({bytes:reader.result,mime:blob.type,ext:ext})};
+    reader.readAsArrayBuffer(blob)
+   }catch(e){warn()}
+  }
+  try{
+   var t=db.transaction('local','readwrite');
+   t.objectStore('local').put(value,'audio');pending++;
+   t.oncomplete=function(){pending--;if(version===revision){unsafe=false;el('storage').textContent='已在本機備援最近一個音檔。'}};
+   t.onabort=function(){pending--;fallback()}
+  }catch(e){fallback()}
+ }
+ if(db)stash({blob:blob,ext:ext});
+ else setTimeout(function(){if(db)stash({blob:blob,ext:ext});else warn()},500)
+}
+try{
+ var op=indexedDB.open('echo-lite-audio-v1',1);
+ op.onupgradeneeded=function(){op.result.createObjectStore('local')};
+ op.onerror=warn;
+ op.onsuccess=function(){db=op.result;var r=db.transaction('local').objectStore('local').get('audio');r.onerror=warn;r.onsuccess=function(){
+  if(!revision&&!busy&&r.result&&(r.result.blob||r.result.bytes)){display(r.result.blob||new Blob([r.result.bytes],{type:r.result.mime}),r.result.ext,false);el('storage').textContent='已復原最近一個音檔。'}
+ }}
+}catch(e){warn()}
+function replace(){return !clip||confirm('完成後會取代最近的音檔。需要保留請先下載，繼續嗎？')}
+el('file').onchange=function(){
+ var file=this.files[0];this.value='';if(!file||busy)return;
+ if(/\.txt$/i.test(file.name)||file.type==='text/plain'){
+  if(file.size>2000000){tell('請匯入 2 MB 以下的文字檔。');return}
+  var reader=new FileReader();reader.onload=function(){el('note').value+=(el('note').value?'\n\n':'')+reader.result;memo();tell('文字已加入筆記。')};reader.onerror=function(){tell('無法讀取文字檔。')};reader.readAsText(file);return
+ }
+ if(!/^audio\//.test(file.type)&&!(/\.(wav|m4a|mp3|webm|ogg|aac|flac)$/i.test(file.name))){tell('請選擇音檔或 TXT。');return}
+ if(replace()){var suffix=/\.(wav|m4a|mp3|webm|ogg|aac|flac|opus)$/i.exec(file.name);display(file,suffix?suffix[1]:'audio',true);tell('已匯入原音。')}
+};
+el('audio').onerror=function(){tell('瀏覽器無法播放這種音檔，仍可下載原音。')};
+function controls(){
+ el('start').disabled=busy||!canRecord;el('file').disabled=busy;el('pause').disabled=!rec||!rec.pause||rec.state==='inactive';el('stop').disabled=!rec||rec.state==='inactive';
+ el('pause').textContent=rec&&rec.state==='paused'?'繼續':'暫停'
+}
+function digits(n){return (n<10?'0':'')+n}
+function tick(){var n=Math.floor((elapsed+(started?Date.now()-started:0))/1000);el('time').textContent=digits(Math.floor(n/3600))+':'+digits(Math.floor(n/60)%60)+':'+digits(n%60)}
+function freeze(){if(started)elapsed+=Date.now()-started;started=0;tick()}
+function finish(){
+ clearInterval(timer);freeze();if(stream)stream.getTracks().forEach(function(track){track.stop()});stream=null;rec=null;busy=false;parts=[];controls()
+}
+el('start').onclick=function(){
+ if(busy||!canRecord||!replace())return;
+ busy=true;controls();el('audio').pause();tell('請允許麥克風。');
+ navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+  stream=s;rec=new MediaRecorder(s);parts=[];var failed=false;
+  rec.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data)};
+  rec.onerror=function(){failed=true;tell('收音異常，正在嘗試保留已錄內容。')};
+  rec.onstop=function(){
+   try{
+    if(parts.length){
+     var mime=parts[0].type||rec.mimeType||'audio/webm';
+     display(new Blob(parts,{type:mime}),/mp4/i.test(mime)?'m4a':/ogg/i.test(mime)?'ogg':/wav/i.test(mime)?'wav':'webm',true);
+     tell(failed?'錄音中斷，請回聽並下載保留的部分。':'已結束錄音，請回聽並下載原音。')
+    }else tell('沒有收到音訊，請檢查麥克風。')
+   }finally{finish()}
+  };
+  rec.start(1000);elapsed=0;started=Date.now();tick();timer=setInterval(tick,300);controls();tell('錄音中，請勿鎖屏或離開本頁。')
+ }).catch(function(){finish();tell('無法使用麥克風，請檢查權限或改為匯入音檔。')})
+};
+el('pause').onclick=function(){
+ if(!rec)return;
+ if(rec.state==='paused'){rec.resume();started=Date.now();tell('錄音中，請保持本頁開啟。')}
+ else if(rec.state==='recording'){rec.pause();freeze();tell('已暫停，請按繼續或結束。')}
+ controls()
+};
+el('stop').onclick=function(){if(rec&&rec.state!=='inactive'){freeze();rec.stop();controls();tell('正在整理原音…')}};
+window.onbeforeunload=function(e){if(busy||dirty||pending||unsafe){e=e||window.event;e.returnValue='尚有錄音或資料未保存。';return e.returnValue}};
+controls();if(!canRecord)tell('此環境不支援麥克風錄音。請以 HTTPS 開啟，或改用系統錄音後匯入。');
+})();
+</script><script>if(window.EchoFiles){var bridge=document.createElement("script");bridge.src="./install.js";document.body.appendChild(bridge)}</script></body></html>
