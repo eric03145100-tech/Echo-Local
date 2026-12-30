@@ -478,3 +478,8 @@ button .lineIcon{margin-right:.4em}
 #tagAdvice textarea{min-width:0;width:100%;height:auto;min-height:78px;line-height:1.5;resize:vertical}
 #tagAdvice label{width:100%}
 #tagAdviceStatus{overflow-wrap:anywhere}
+
+#langInfo{display:block;line-height:1.5;margin:.35rem 0 .55rem;overflow-wrap:anywhere}
+#lang{min-width:0;max-width:100%;font-size:16px}
+#clipPreview{min-width:0}
+#feed .item{unicode-bidi:plaintext;overflow-wrap:anywhere}

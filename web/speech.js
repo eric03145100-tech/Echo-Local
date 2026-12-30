@@ -6,7 +6,7 @@ const fingerprint=e=>digest(new TextEncoder().encode(JSON.stringify([e.t,e.end,e
 const eligible=e=>e?.kind==='錄音初稿'&&typeof e.original==='string'&&e.original.trim()!==e.text.trim()&&!e.unknown&&Number.isFinite(e.t)&&e.t>=0&&Number.isFinite(e.end)
 export async function segment(get,d,e){
  const start=Math.round(e.t*16000),end=Math.round(e.end*16000)
- if(!eligible(e)||end-start<8000||end-start>208000||!language(d.lang,e.text))return
+ if(!eligible(e)||end-start<8000||end-start>208000||!language(d.lang||e.detected,e.text))return
  const pcm=new Float32Array(end-start)
  let pos=0
  for(let i=0;i<d.parts&&pos<end;i++){
@@ -17,7 +17,7 @@ export async function segment(get,d,e){
   pos=next
  }
  if(pos<end||!sampleOK(pcm,e.text))return
- return {pcm,text:e.text,lang:d.lang,hash:await digest(pcm)}
+ return {pcm,text:e.text,lang:d.lang||e.detected,hash:await digest(pcm)}
 }
 export async function initSpeech({get,put,doc,busy,release,scope,tw}){
  const key=d=>JSON.stringify([scope(d),d.lang||''])
@@ -25,7 +25,7 @@ export async function initSpeech({get,put,doc,busy,release,scope,tw}){
  let list=[],timer,active,cancel,rev=0,chain=Promise.resolve(),notice=''
  const box=document.createElement('details')
  box.id='speechFit'
- box.innerHTML='<summary>語音微調</summary><p id="speechStatus" role="status"></p><p>在「紀錄」修正並儲存 3 段不同錄音的初稿。開著 Echo，空閒時會自動微調本機 Whisper 的 768 個參數。每科與語言各採最近 7 段，留 1 段驗證。驗證改善才套用到後續辨識。支援中、英、日、韓語，每段 0.5 至 13 秒。可能耗電。</p><label><input type="checkbox" style="width:auto"> 在本機自動微調</label><div class="row"><button>重新驗證</button><button>還原上次微調</button><button>清除微調並暫停</button></div><small>微調權重留在本機，不會上傳。原始錄音及文字仍依你的備份設定處理。</small>'
+ box.innerHTML='<summary>語音微調</summary><p id="speechStatus" role="status"></p><p>在「紀錄」修正並儲存 3 段不同錄音的初稿。開著 Echo，空閒時會自動微調本機 Whisper 的 768 個參數。每科與語言各採最近 7 段，留 1 段驗證。驗證改善才套用到後續辨識。手動指定的 99 種 Whisper 語言皆可嘗試。自動模式依偵測語言建立校正範例。混合模式、粵語近似與台語助手不參與微調。每段 0.5 至 13 秒。可能耗電。</p><label><input type="checkbox" style="width:auto"> 在本機自動微調</label><div class="row"><button>重新驗證</button><button>還原上次微調</button><button>清除微調並暫停</button></div><small>微調權重留在本機，不會上傳。原始錄音及文字仍依你的備份設定處理。</small>'
  document.getElementById('actionsMenu').append(box)
  const status=box.querySelector('p'),toggle=box.querySelector('input'),[retry,undo,clear]=box.querySelectorAll('button')
  const find=()=>doc()&&list.find(p=>p.key===key(doc()))

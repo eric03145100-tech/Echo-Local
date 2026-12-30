@@ -1,3 +1,4 @@
+import {listen,phrases,normalized,speechPresent} from './languages.mjs'
 import {pipeline,env,Tensor} from './transformers.min.js'
 import {decoder,fitWhisper,repeated} from './whisper-fit.js'
 env.allowLocalModels=true
@@ -41,6 +42,25 @@ self.fetch=async (r,opt)=>{
 self.onmessage=async e=>{
  const {pcm,lang,mode}=e.data
  try{
+  if(lang==='nan'){
+   if(!e.data.allowTai)throw Error('請在音檔頁確認台語助手的使用權限。')
+   const {transcribeTaigi}=await import('./taigi.js')
+   const text=await transcribeTaigi(pcm)
+   return postMessage(pcm?{text:repeated(text)?'':text,languages:['nan']}:{ready:true})
+  }
+  if(e.data.turbo){
+   const {transcribeTurbo}=await import('./turbo.js')
+   if(!pcm){await transcribeTurbo(null,'');return postMessage({ready:true})}
+   const texts=[]
+   for(const part of lang==='mix'?phrases(pcm):[pcm]){
+    if(!speechPresent(part))continue
+    const text=await transcribeTurbo(normalized(part),lang==='mix'?'':lang)
+    if(text&&!repeated(text))texts.push(text)
+   }
+   const text=texts.join(' ')
+   const codes=lang&&lang!=='mix'?[lang]:/[一-鿿]/u.test(text)&&!/[ぁ-ヿ가-힣]/u.test(text)?['zh']:[]
+   return postMessage({text,languages:codes})
+  }
   if(!model){
    weights=e.data.weights
    training=mode==='fit'
@@ -49,11 +69,6 @@ self.onmessage=async e=>{
   }
   if(mode==='fit'||mode==='evaluate')return postMessage(await fitWhisper(model,Tensor,projection,e.data))
   if(!pcm)return postMessage({ready:true,patched})
-  const a=await model(pcm,{task:'transcribe',...(lang?{language:lang}:{}),max_new_tokens:220})
-  if(mode!=='check'&&repeated(a.text)){
-   if(weights)throw Error('個人模型出現重複輸出')
-   return postMessage({text:'',patched})
-  }
-  postMessage({text:a.text.trim(),patched})
+  postMessage({...await listen(model,Tensor,pcm,lang,repeated,mode==='check',!!weights),patched})
  }catch(e){postMessage({error:e.message||String(e)})}
 }

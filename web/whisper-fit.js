@@ -30,9 +30,9 @@ export async function decoder(bytes,weights,training){
  parts.push(new Uint8Array(bytes,start))
  return {body:new Blob(parts),projection:new Uint8Array(bytes,format.positions[2],vocab*width)}
 }
-const tokenFor={en:50259,zh:50260,ko:50264,ja:50266}
+import {tokenFor,allowed} from './languages.mjs'
 export function language(lang,text){
- if(lang)return tokenFor[lang]?lang:null
+ if(lang)return allowed(lang)?lang:null
  if(/[ぁ-ヿ]/.test(text))return 'ja'
  if(/[가-힣]/.test(text))return 'ko'
  if(/[一-鿿]/.test(text))return 'zh'

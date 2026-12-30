@@ -1,3 +1,5 @@
+import {mountVideo,isVideoFile} from './video.mjs'
+import {langName,mountLanguages,mountPrecision} from './languages.mjs'
 import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
 import {mountCommons} from './commons.js'
 import {home} from './home.js'
@@ -94,7 +96,7 @@ const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r).then(k=>{desk?.changed(r);return k})}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+async function load(a){media.clear();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -154,9 +156,16 @@ function render(){
  let q=$('ask').value.toLowerCase().trim(),parts=q.replace(/老師|提到|什麼|哪些|如何|為什麼|請問|多少|有沒有|[？?的了是嗎呢]/g,' ').split(/\s+/).filter(Boolean)
  a=a.filter(e=>parts.length&&parts.every(p=>e.text.toLowerCase().includes(p)))
  }
- $('feed').innerHTML=a.reverse().map(e=>'<div class="item '+(e.star?'star':'')+'" id="i'+e.id+'"><div class="row"><button data-play="'+e.id+'">'+clock(e.t)+'</button><span class="tag">'+txt(e.task?(e.done?'待辦 · 已完成':'待辦 · 未完成'):e.label||e.kind)+txt(e.ocr?' · '+e.ocr:'')+'</span><span class="grow"></span><button data-star="'+e.id+'">'+(e.star?'★':'☆')+'</button><button data-edit="'+e.id+'">編輯</button></div>'+ (e.img?'<img loading="lazy" src="'+e.img+'">':'')+txt(e.text)+(e.hits?.length?'<br><small>術語　'+txt(e.hits.slice(0,6).join('、'))+'</small>':'')+(e.kind==='錄音初稿'&&learned(e.text).length?'<br><small>學習建議　'+txt(learned(e.text).map(r=>r.from+' → '+r.to).join('、'))+'</small>':'')+'</div>').join('')||'<p class="muted">'+(view===3?'不清楚':view===1?'尚無可核對的重點。標記重要時刻或記下老師的原話。':'第一筆筆記、錄音片段或投影片會出現在這裡。')+'</p>'
+ $('feed').innerHTML=a.reverse().map(e=>'<div class="item '+(e.star?'star':'')+'" id="i'+e.id+'"><div class="row"><button data-play="'+e.id+'">'+clock(e.t)+'</button><span class="tag">'+txt(e.task?(e.done?'待辦 · 已完成':'待辦 · 未完成'):e.label||e.kind)+txt(e.ocr?' · '+e.ocr:'')+txt(e.spoken?.length&&Array.isArray(e.spoken)?' · '+e.spoken.map(langName).join('、'):'')+'</span><span class="grow"></span><button data-star="'+e.id+'">'+(e.star?'★':'☆')+'</button><button data-edit="'+e.id+'">編輯</button></div>'+ (e.img?'<img loading="lazy" src="'+e.img+'">':'')+txt(e.text)+(e.hits?.length?'<br><small>術語　'+txt(e.hits.slice(0,6).join('、'))+'</small>':'')+(e.kind==='錄音初稿'&&learned(e.text).length?'<br><small>學習建議　'+txt(learned(e.text).map(r=>r.from+' → '+r.to).join('、'))+'</small>':'')+'</div>').join('')||'<p class="muted">'+(view===3?'不清楚':view===1?'尚無可核對的重點。標記重要時刻或記下老師的原話。':'第一筆筆記、錄音片段或投影片會出現在這裡。')+'</p>'
 }
 for(let k of controls)$(k).onchange=()=>{
+ if(k==='lang'){
+  if(active||pending||processing){$('lang').value=s.lang;return say('請等本次錄音和辨識結束再更改語言。')}
+  if($('lang').value==='nan'&&!languages.consent())$('lang').value=s.lang==='nan'?'':s.lang
+  languages.hint()
+  delete $('engine').dataset.err
+  updateEngine()
+ }
  const change=['role','industry','field'].includes(k)
  if(k==='role')sectors()
  if(k==='role'||k==='industry'){fieldsFor();s.job=''}
@@ -198,30 +207,33 @@ function work(){
  if(running||!queue.length)return
  speech.interrupt()
  let job=queue.shift();running=true
- const weights=job.baseOnly?null:speech.current(s)
+ const weights=job.baseOnly||useTurbo()||['mix','nan','yue'].includes(s.lang)?null:speech.current(s)
  if(worker&&weights!==voiceVersion)releaseVoice()
  voiceVersion=weights
- function settle(text,error){
+ function settle(text,error,languagesUsed=[]){
   if(error&&weights){
    releaseVoice();running=false;queue.unshift({...job,baseOnly:true});work();return
   }
   if(!job.warm){
-   let t=text?tw(text):''
-   let row=event('錄音初稿',t||'不清楚（無法辨識或無語音，請回聽）','',job.t,{end:job.end,hits:match(t),unknown:!t})
+   const detected=[...new Set(languagesUsed)]
+   let t=text&&(detected.includes('zh')||detected.includes('nan'))?tw(text):text||''
+   if(job.retry)job.resolve({text:t,detected,error})
+   else{
+   let row=event('錄音初稿',t||'不清楚（無法辨識或無語音，請回聽）','',job.t,{end:job.end,hits:match(t),unknown:!t,detected:detected.length===1?detected[0]:'',spoken:detected})
    if(t)say((priority(row)?'可能的重點 · ':'初稿 · ')+t.slice(0,140))
-  }else if(!error)say('語音模型就緒。')
+  }}else if(!error)say('語音模型就緒。')
   if(error){$('engine').dataset.err=String(error);say('辨識未完成，保留錄音。'+error);$('asr').checked=false;pending-=queue.length;queue=[];worker?.terminate();worker=null;s.failed=true;save()}
   running=false;pending--;updateEngine();work();batchDone()
  }
  try{
   worker??=new Worker('./voice.js',{type:'module'})
   worker.onerror=e=>settle('',e.message||'無法啟動語音引擎')
-  worker.onmessage=e=>settle(e.data.text,e.data.error)
-  worker.postMessage({pcm:job.pcm,lang:s.lang,weights})
+  worker.onmessage=e=>settle(e.data.text,e.data.error,e.data.languages)
+  worker.postMessage({pcm:job.pcm,lang:s.lang,weights,turbo:useTurbo(),allowTai:s.lang==='nan'&&languages.granted()})
  }catch(e){settle('',e.message)}
 }
 function enqueue(j){queue.push(j);pending++;updateEngine();work()}
-$('warm').onclick=()=>{say('正在載入本機模型，首次約 65 MB…');enqueue({warm:true})}
+$('warm').onclick=guard(()=>{if(!languages.consent())return;delete $('engine').dataset.err;say(s.lang==='nan'?'正在檢查台語助手…':useTurbo()?'正在檢查多語助手…':'正在載入裝置端模型…');enqueue({warm:true})})
 let chunk=[],n=0,wake,energy=Array(92).fill(0)
 function drawWave(level=0){energy.push(level);energy.shift();let c=$('wave').getContext('2d');c.clearRect(0,0,720,108);energy.forEach((x,i)=>{let h=active?Math.max(4,Math.min(x*300,102)):5+Math.abs(Math.sin(i*.49)*Math.cos(i*.132))*49;c.fillStyle=active?'#90e3bd':'#548381';c.fillRect(i*8,54-h/2,4,h)})}
 drawWave()
@@ -234,10 +246,12 @@ function flush(){
  let int16=Int16Array.from(pcm,x=>Math.max(-1,Math.min(x,1))*32767)
  put(key,int16).catch(()=>{s.failed=true;say('空間不足，錄音區塊未寫入，請立刻停止並備份。')})
  save()
- if($('asr').checked)enqueue({pcm,t:begin,end:s.length})
+ if($('asr').checked&&(s.lang!=='nan'||languages.granted()))enqueue({pcm,t:begin,end:s.length})
 }
 function accept(a){chunk.push(a);n+=a.length;samples+=a.length;if(n>=192000)flush();$('time').textContent=clock(offset+samples/16000)}
+function checkTai(){if($('asr').checked&&!languages.consent()){$('asr').checked=false;say('保留錄音，已關閉台語轉寫。')}}
 async function begin(){
+ checkTai()
  speech.interrupt()
  if(modelBusy()||processing||pending||building)return say('請等候前一項處理結束。')
  try{
@@ -330,12 +344,19 @@ $('audiofile').onchange=guard(async()=>{
  let file=$('audiofile').files[0];if(!file)return
  if(s.parts||s.events.length||s.draft){await save();await load(empty())}
  if(!$('title').value)$('title').value=file.name.replace(/\.[^.]+$/,'')
+ checkTai()
  processing++
- try{let ac=new AudioContext({sampleRate:16000}),d=await ac.decodeAudioData(await file.arrayBuffer());await ac.close()
+ let ac
+ const video=media.show(file)
+ if(video)window.echoPanel(3)
+ try{
+ if(file.size>220*1024*1024&&!confirm('檔案較大，解碼時可能超出裝置記憶體。要繼續載入音軌嗎？取消後仍可預覽影片或匯入字幕。')){say('未載入音軌，仍可匯入字幕。');return}
+ ac=new AudioContext({sampleRate:16000})
+ let d=await ac.decodeAudioData(await file.arrayBuffer())
  offset=s.length;samples=0
  for(let i=0;i<d.length;i+=192000)accept(d.getChannelData(0).slice(i,i+192000))
- flush();await save();await replay();finish=true;say('音檔匯入完成。等待整理。')
- }catch(e){say('無法讀取音訊，請試 WAV 或 MP3。'+e.message)}finally{processing--;batchDone();$('audiofile').value=''}
+ flush();await save();await replay();finish=true;say(video?'影片音軌已匯入。可預覽畫面或匯入字幕。':'音檔匯入完成。等待整理。')
+ }catch(e){say(video?'影片音軌無法讀取，可另匯入字幕或音檔。':'無法讀取音訊，請試 WAV 或 MP3。'+e.message)}finally{if(ac)await ac.close().catch(()=>{});processing--;batchDone();$('audiofile').value=''}
 })
 
 function jpg(canvas){return canvas.toDataURL('image/jpeg',.86)}
@@ -449,7 +470,7 @@ $('history').onclick=guard(async()=>{
  if($('title').value!==s.title)await save()
  let a=(await Promise.all((await keys()).filter(k=>k.startsWith('s')&&k.length===37).map(get))).filter(x=>x&&(x.parts||x.events.length||x.title||x.draft||tagsOf(x.tags).length))
  let folders=[...new Set([...(await get('folders')||[]),...a.map(x=>x.folder).filter(Boolean)])]
- modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入錄音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、科目、標籤或內容"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
+ modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入影音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、科目、標籤或內容"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
  $('openChat').onclick=async()=>{
   $('chat').hidden=false;$('libraryBody').hidden=true;$('dh').textContent='Echo 助理'
   clean=await chat({terms,docs:a.filter(x=>!x.trash),current:s,get,put,filename,clock,learn:()=>refreshTerms(true),
@@ -588,6 +609,61 @@ $('flow').insertAdjacentHTML('afterend','<p class="bookHint">依原文繪製圖�
 mountCommons({$,doc:()=>s,save:async()=>{if(!await save())throw Error('儲存失敗');render()},blocked:busy,say,anchor:$('flow').nextElementSibling})
 await school.init()
 noteMeta=mountTags({anchor:$('count').parentElement,doc:()=>s,school,student,active:()=>active||!!pending,save,say})
+// Transcribe one saved block at a time. Never replace annotations or manually edited text.
+let stopRetry=false
+$('retryText').onclick=async()=>{
+ if($('retryText').dataset.running){stopRetry=true;say('完成這段後停止。');return}
+ if(busy()||modelBusy())return say('請等錄音和轉寫完成再試。')
+ if(!s.parts)return say('請先錄音或匯入影音。')
+ if(!languages.consent())return
+ const target=s
+ const button=$('retryText')
+ if(!confirm('要用目前的語言與模型重新轉寫？會更新未編輯的初稿，保留原音、手動修正、標記與字幕。'))return
+ stopRetry=false;processing++
+ button.dataset.running='1';button.textContent='停止重新轉寫'
+ delete $('engine').dataset.err
+ let pos=0,updated=0
+ try{
+  for(let i=0;i<target.parts&&!stopRetry&&s===target;i++){
+   const stored=await get(target.id+':'+i)
+   if(!(stored instanceof Int16Array))throw Error('缺少錄音片段。')
+   const start=pos/16000
+   pos+=stored.length
+   const row=target.events.find(e=>e.kind==='錄音初稿'&&Math.abs(e.t-start)<.001&&Math.abs(e.end-pos/16000)<.001)
+   if(row&&(row.original!=null||row.star))continue
+   say('重新轉寫第 '+(i+1)+' / '+target.parts+' 段')
+   const result=await new Promise(resolve=>enqueue({retry:true,resolve,pcm:Float32Array.from(stored,x=>x/32768),t:start,end:pos/16000}))
+   if(s!==target)break
+   if(result.error)throw Error(result.error)
+   if(!result.text||row&&(row.original!=null||row.star||!target.events.includes(row)))continue
+   const data={text:result.text,unknown:false,hits:match(result.text),spoken:result.detected,detected:result.detected.length===1?result.detected[0]:''}
+   if(row)Object.assign(row,data)
+   else target.events.push({...data,id:id(),kind:'錄音初稿',img:'',t:start,end:pos/16000})
+   if(!await save())throw Error('儲存失敗，請檢查空間。')
+   updated++
+  }
+  if(target===s){render();say((stopRetry?'已停止。':'')+'更新 '+updated+' 段初稿，請核對原音。')}
+ }catch(e){say('無法完成轉寫。'+e.message)}
+ finally{processing--;delete button.dataset.running;button.textContent='重新轉寫';updateEngine()}
+}
+
+const languages=mountLanguages($('lang'),$('langInfo'))
+const useTurbo=mountPrecision($('lang'),$('langInfo'),busy,say)
+const media=mountVideo({
+ anchor:$('audiofile').closest('.row'),doc:()=>s,blocked:busy,say,capture,page,
+ addCues:async rows=>{
+  const target=s
+  const added=rows.map(r=>({...r,id:id(),hits:match(r.text)}))
+  target.events.push(...added)
+  if(!await save()){
+   const undo=new Set(added)
+   target.events=target.events.filter(r=>!undo.has(r))
+   throw Error('字幕未儲存，請檢查裝置空間。')
+  }
+  if(s===target){render();window.echoPanel(4)}
+ }
+})
+$('asr').addEventListener('change',checkTai)
 await load(empty())
 $('title').oninput=()=>save()
 mountNetwork($('netMain'))
@@ -609,9 +685,9 @@ $('rate').onchange=()=>player.playbackRate=Number($('rate').value)
 for(let [k,ext] of [['asMd','md'],['asText','txt'],['asSrt','srt']])$(k).onclick=guard(()=>{
  let rows=ordered(),result=''
  if(ext==='srt'){
-  let precise=rows.some(r=>r.kind==='精轉')
+  let precise=rows.some(r=>r.kind==='精轉'),hasSubs=rows.some(e=>e.subtitle)
   const stamp=n=>new Date(n*1000).toISOString().slice(11,23).replace('.',',')
-  result=rows.filter(e=>e.kind===(precise?'精轉':'錄音初稿')&&!e.unknown&&Number.isFinite(e.t)&&Number.isFinite(e.end)).map((e,i)=>(i+1)+'\n'+stamp(e.t)+' --> '+stamp(e.end)+'\n'+e.text.replace(/\n+/g,' ')).join('\n\n')
+  result=rows.filter(e=>(hasSubs?e.subtitle:e.kind===(precise?'精轉':'錄音初稿'))&&!e.unknown&&Number.isFinite(e.t)&&Number.isFinite(e.end)).map((e,i)=>(i+1)+'\n'+stamp(e.t)+' --> '+stamp(e.end)+'\n'+e.text.replace(/\n+/g,' ')).join('\n\n')
  }else{
   result=rows.map(e=>'['+clock(e.t)+'] '+e.kind+'　'+(e.task?(e.done?'[x] ':'[ ] '):'')+e.text).join('\n\n')
   if(result&&tagsOf(s.tags).length)result=tagsOf(s.tags).map(t=>'#'+t.replace(/[<>]/g,'')).join('　')+'\n\n'+result
