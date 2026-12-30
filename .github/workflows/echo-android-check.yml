@@ -50,14 +50,30 @@ jobs:
         id: signature
         run: |
           set -euo pipefail
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" || ! -x "$bt/aapt" ]]; then
+            bt=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          fi
+          echo "Using Android Build Tools ${bt##*/}"
+          expected='1149be495fdaab6a35e8e295c535cd5db9afb6f35efb8fee71a868ac076f435f'
           for v in 9.2 9.3; do
             apk="EchoLocal-$v-Android.apk"
-            "$tools" verify --print-certs "$apk" > "$v.cert"
-            grep -Fx 'Signer #1 certificate SHA-256 digest: 1149be495fdaab6a35e8e295c535cd5db9afb6f35efb8fee71a868ac076f435f' "$v.cert"
-            "$(dirname "$tools")/aapt" dump badging "$apk" > "$v.manifest"
-            grep -F "package: name='$APP'" "$v.manifest" | grep -F "versionName='$v.0'"
-            grep -F "name='$APP.Main'" "$v.manifest"
+            echo "Verifying $apk"
+            "$bt/apksigner" verify --verbose --print-certs-pem "$apk" > "$v.cert" || {
+              echo "::error::apksigner rejected $apk"
+              exit 1
+            }
+            [[ $(grep -c -- '-----BEGIN CERTIFICATE-----' "$v.cert") == 1 ]] || {
+              echo "::error::Expected exactly one verified signing certificate for $apk"
+              exit 1
+            }
+            actual=$(openssl x509 -in "$v.cert" -outform DER | sha256sum | cut -d' ' -f1)
+            echo "Signer certificate SHA-256: $actual"
+            [[ "$actual" == "$expected" ]] || { echo "::error::Wrong signing certificate for $apk"; exit 1; }
+            "$bt/aapt" dump badging "$apk" > "$v.manifest"
+            code="${v/./}0"
+            grep -F "package: name='$APP'" "$v.manifest" | grep -F "versionName='$v.0'" | grep -F "versionCode='$code'"
+            grep -F "launchable-activity: name='$APP.Main'" "$v.manifest"
           done
 
       - name: Start Android 15 Google APIs emulator
