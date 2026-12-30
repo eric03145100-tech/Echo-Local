@@ -14,7 +14,7 @@ function finalText(s){
  else if(s.includes('<think>'))s=s.split('<think>')[0]
  return s.replace(/<\|(?:im_end|im_start)\|>/g,'').trim()
 }
-export async function generate(m,file,prompt,general,signal,notify){
+export async function generate(m,file,prompt,general,signal,notify,classify=false){
  const llm=engine()
  let phase='load'
  const abort=()=>{llm.exit().catch(()=>{})}
@@ -22,6 +22,18 @@ export async function generate(m,file,prompt,general,signal,notify){
  try{
   signal.throwIfAborted()
   notify('正在裝置上載入 '+m.name+'…')
+  if(classify){
+   const {studyWeights,classificationPrompt,labelFor}=await import('./lesson-adapter.mjs')
+   const text=classificationPrompt(prompt),blob=await studyWeights(m)
+   signal.throwIfAborted()
+   await llm.loadModel([file],{n_ctx:512,n_batch:128,n_ubatch:64,n_threads:1,n_gpu_layers:0,warmup:false,lora_adapters:[{blob,scale:1}]})
+   signal.throwIfAborted()
+   phase='reply'
+   notify('正在辨識筆記類型…')
+   const result=await llm.createCompletion({prompt:text,grammar:'root ::= [ABCD]',temperature:0,max_tokens:1,abortSignal:signal})
+   signal.throwIfAborted()
+   return {classification:labelFor(result.choices?.[0]?.text)}
+  }
   const ds=m.id.startsWith('DeepSeek')
   await llm.loadModel([file],{n_ctx:4096,n_batch:128,n_ubatch:64,n_threads:1,n_gpu_layers:0,warmup:false,reasoning:ds})
   signal.throwIfAborted()
