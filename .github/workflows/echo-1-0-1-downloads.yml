@@ -2,6 +2,11 @@ name: Stage verified Echo 1.0.1 downloads
 
 on:
   workflow_dispatch:
+    inputs:
+      finish_mac:
+        description: Add Apple Silicon after the other assets, using a portable build if the native runner is still queued
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +49,7 @@ jobs:
           go-version: '1.26.x'
           cache: false
       - name: Build the portable Linux and static web archives from the tag
+        if: inputs.finish_mac == false
         run: |
           set -euo pipefail
           mkdir -p out linux
@@ -63,7 +69,13 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" > jobs.json
-          for platform in Windows Android Mac-arm64 Mac-amd64; do
+          mkdir -p out
+          platforms=(Windows Android Mac-arm64 Mac-amd64)
+          if [[ "${{ inputs.finish_mac }}" == true ]]; then
+            platforms=(Mac-arm64)
+            gh api "repos/$GH_REPO/releases/$RELEASE" | jq -e '[.assets[] | select(.state=="uploaded")] | length==6'
+          fi
+          for platform in "${platforms[@]}"; do
             attempt=$(jq -r --arg name "Test $platform" '.jobs[] | select(.name==$name and .conclusion=="success") | .run_attempt' jobs.json)
             if [[ ! "$attempt" =~ ^[0-9]+$ ]]; then
               echo "::notice::No successful result yet for $platform"
@@ -76,6 +88,25 @@ jobs:
               cp "artifacts/$platform/EchoLocal-1.0.1-$platform.zip" out/
             fi
           done
+      - name: Check portable Apple Silicon build if GitHub has no native runner
+        if: inputs.finish_mac
+        run: |
+          set -euo pipefail
+          if [[ -s out/EchoLocal-1.0.1-Mac-arm64.zip ]]; then exit 0; fi
+          jq -e '.jobs[] | select(.name=="Test Mac-arm64" and .status=="queued")' jobs.json
+          mkdir arm
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags='-s -w -buildid=' -o arm/EchoLocal.command main.go background.go
+          file arm/EchoLocal.command | grep 'Mach-O 64-bit.*arm64'
+          python3 - <<'PY'
+          from pathlib import Path
+          import mmap
+          with open('arm/EchoLocal.command','rb') as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as exe:
+              for name in ('index.html','app.js','imports.mjs','appearance.js','network.js','codec/decoder.wasm'):
+                  assert exe.find((Path('web')/name).read_bytes())!=-1,name
+          PY
+          printf '%s\n' 'Apple Silicon 可攜版。解壓後執行 EchoLocal.command，使用期間請保留終端機。' \
+            '此版為交叉編譯，未在 Mac 上試跑或公證。系統可能限制開啟。請先備份，勿關閉系統防護。' > arm/README.txt
+          (cd arm && zip -q ../out/EchoLocal-1.0.1-Mac-arm64-Portable.zip EchoLocal.command README.txt)
       - name: Add missing assets to this draft only and verify their digests
         env:
           GH_TOKEN: ${{ github.token }}
