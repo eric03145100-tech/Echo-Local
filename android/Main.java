@@ -1,6 +1,10 @@
 package app.echolocal.notes;
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.provider.OpenableColumns;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -11,6 +15,8 @@ import java.util.*;
 public class Main extends Activity{
  static final String ROOT="https://appassets.androidplatform.net/";
  WebView view; PermissionRequest request;ValueCallback<Uri[]> picker;
+ AudioPick preparing;
+ File cachedAudio;
  File save; OutputStream stream;String title;volatile boolean exporting;
  public void onCreate(Bundle state){
   super.onCreate(state);view=new WebView(this);setContentView(view);
@@ -43,7 +49,8 @@ public class Main extends Activity{
    }
    public void onPermissionRequestCanceled(PermissionRequest r){if(request==r)request=null;}
    public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams params){
-    if(picker!=null)picker.onReceiveValue(null);
+    if(v.getUrl()==null||!v.getUrl().startsWith(ROOT)||picker!=null)return false;
+    if(preparing!=null)preparing.cancel();
     picker=cb;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
     try{startActivityForResult(i,2);}catch(Exception e){picker=null;return false;}return true;
@@ -101,6 +108,122 @@ public class Main extends Activity{
   }
  }
  synchronized void reset(){try{if(stream!=null)stream.close();}catch(Exception ignored){}if(save!=null)save.delete();save=null;stream=null;exporting=false;}
+ // Some document providers hand out an unsized pipe. WebView's File.slice()
+ // needs a length and random access to find the M4A index at the end.
+ static void discardAudio(File file){
+  if(file!=null){file.delete();file.getParentFile().delete();}
+ }
+ static boolean swept;
+ static synchronized void clearOldPicks(File cache){
+  if(swept)return;
+  swept=true;
+  // A process kill can skip onDestroy. Only remove our own abandoned memo copies.
+  File[] dirs=cache.listFiles(f->f.getName().matches("echo-memo-[a-f0-9-]{36}"));
+  if(dirs!=null)for(File dir:dirs){
+   File[] items=dir.listFiles(f->f.getName().toLowerCase(Locale.ROOT).endsWith(".m4a"));
+   if(items!=null)for(File f:items)f.delete();
+   dir.delete();
+  }
+ }
+ class AudioPick implements Runnable {
+  final Uri uri;
+  final ValueCallback<Uri[]> callback;
+  final CancellationSignal signal=new CancellationSignal();
+  volatile InputStream reading;
+  File copy;
+  android.app.AlertDialog progress;
+  AudioPick(Uri uri,ValueCallback<Uri[]> cb){this.uri=uri;callback=cb;}
+  void start(){
+   preparing=this;
+   view.postDelayed(()->{
+    if(preparing!=this||isFinishing()||isDestroyed())return;
+    progress=new android.app.AlertDialog.Builder(Main.this).setMessage("正在開啟所選檔案…")
+     .setNegativeButton("取消",(d,w)->cancel()).setOnCancelListener(d->cancel()).show();
+   },700);
+   new Thread(this,"Echo audio picker").start();
+  }
+  void cancel(){
+   if(preparing!=this)return;
+   preparing=null;
+   if(progress!=null)progress.dismiss();
+   new Thread(()->{
+    signal.cancel();
+    InputStream in=reading;
+    if(in!=null)try{in.close();}catch(IOException ignored){}
+   }).start();
+   callback.onReceiveValue(null);
+  }
+  Uri prepare() throws IOException {
+   ContentResolver resolver=getContentResolver();
+   String name=null;
+   long length=-1;
+   String[] columns={OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE};
+   try(Cursor c=resolver.query(uri,columns,null,null,null,signal)){
+    if(c!=null&&c.moveToFirst()){
+     int n=c.getColumnIndex(columns[0]),s=c.getColumnIndex(columns[1]);
+     if(n>=0)name=c.getString(n);
+     if(s>=0&&!c.isNull(s))length=c.getLong(s);
+    }
+   }catch(IllegalArgumentException|UnsupportedOperationException ignored){return uri;}
+   if(name==null||name.isEmpty()){
+    String type=resolver.getType(uri);
+    if(!"audio/mp4".equals(type)&&!"audio/x-m4a".equals(type))return uri;
+    name="錄音.m4a";
+   }
+   if(!name.toLowerCase(Locale.ROOT).endsWith(".m4a"))return uri;
+   try(AssetFileDescriptor fd=resolver.openAssetFileDescriptor(uri,"r",signal)){
+    if(fd==null)throw new IOException();
+    if(length>0&&fd.getStartOffset()==0&&fd.getParcelFileDescriptor().getStatSize()==length)return uri;
+    signal.throwIfCanceled();
+    File dir=new File(getCacheDir(),"echo-memo-"+UUID.randomUUID());
+    name=name.replaceAll("[/\\\\\\p{Cntrl}]","_");
+    if(name.length()>80)name="錄音.m4a";
+    if(!dir.mkdir())throw new IOException();
+    copy=new File(dir,name);
+    long size=0,limit=dir.getUsableSpace()-16L*1024*1024;
+    try(InputStream in=fd.createInputStream();OutputStream out=new FileOutputStream(copy)){
+     reading=in;
+     byte[] buf=new byte[128*1024];
+     while(true){
+      signal.throwIfCanceled();
+      int n=in.read(buf);
+      if(n<0)break;
+      if(n==0)throw new IOException();
+      size+=n;
+      if(size>limit)throw new IOException();
+      out.write(buf,0,n);
+     }
+    }finally{reading=null;}
+    if(size==0||(length>0&&size!=length))throw new IOException();
+   }
+   // Only this private copy goes to the picker callback. No file URL navigation.
+   return Uri.fromFile(copy);
+  }
+  public void run(){
+   Uri result;
+   try{clearOldPicks(getCacheDir());result=prepare();}catch(Exception e){result=null;}
+   final Uri chosen=result;
+   runOnUiThread(()->{
+    if(preparing!=this){discardAudio(copy);return;}
+    preparing=null;
+    if(progress!=null)progress.dismiss();
+    if(chosen==null||isFinishing()||isDestroyed()||view.getUrl()==null||!view.getUrl().startsWith(ROOT)){
+     discardAudio(copy);
+     callback.onReceiveValue(null);
+     if(!isFinishing()&&!isDestroyed())toast("無法開啟檔案。請先下載到裝置，確認可用空間後再試。");
+     return;
+    }
+    discardAudio(cachedAudio);cachedAudio=copy;
+    callback.onReceiveValue(new Uri[]{chosen});
+   });
+  }
+ }
+ protected void onDestroy(){
+  if(preparing!=null)preparing.cancel();
+  if(picker!=null){picker.onReceiveValue(null);picker=null;}
+  discardAudio(cachedAudio);
+  super.onDestroy();
+ }
  protected void onActivityResult(int c,int result,Intent data){
   super.onActivityResult(c,result,data);
   if(c==2&&picker!=null){
@@ -109,7 +232,12 @@ public class Main extends Activity{
     if(data.getClipData()!=null)for(int j=0;j<data.getClipData().getItemCount();j++)files.add(data.getClipData().getItemAt(j).getUri());
     else if(data.getData()!=null)files.add(data.getData());
    }
-   picker.onReceiveValue(files.isEmpty()?null:files.toArray(new Uri[0]));picker=null;
+   ValueCallback<Uri[]> cb=picker;picker=null;
+   for(Uri uri:files)if(uri==null||!"content".equals(uri.getScheme())||uri.getAuthority()==null){
+    cb.onReceiveValue(null);return;
+   }
+   if(files.size()==1)new AudioPick(files.get(0),cb).start();
+   else cb.onReceiveValue(files.isEmpty()?null:files.toArray(new Uri[0]));
   }
   if(c==9&&result==RESULT_OK&&data!=null&&selected!=null){
    String name=selected;

@@ -14,6 +14,7 @@ case "$ECHO_VERSION" in
         new="$base.v1"
         prior=$base
         previous="9.7"
+        previous_tag=v9.7.0
         previous_sha=01478ddd802cb55accf8a354392dc6935e27d70e549f9dff3565832284c42f5e
         ;;
     1.0.1)
@@ -22,7 +23,17 @@ case "$ECHO_VERSION" in
         new="$base.v101"
         prior="$base.v1"
         previous="1.0"
+        previous_tag=v1.0.0
         previous_sha=8db0c4002a161f3f64cfcfbcde8e93270d90bd565605560e7a7616606cc298b7
+        ;;
+    1.0.2)
+        # The test signer changes on every build. Leave 1.0.1 and its data intact.
+        code=1002
+        new="$base.v102"
+        prior="$base.v101"
+        previous="1.0.1"
+        previous_tag=v1.0.1
+        previous_sha=373966b66509d083f27182c92825d2d2c199593a35aea3779d5688ae9bd70982
         ;;
     *) echo "Unsupported version"; exit 1 ;;
 esac
@@ -65,8 +76,8 @@ else
     ln -s "$root/web" "$work/src/web"
     (
         cd "$work/src"
-        sed -i -e "s/package=\"app.echolocal.notes\"/package=\"$new\"/" \
-               -e "s/android:label=\"Echo Local\"/android:label=\"Echo Local $ECHO_VERSION\"/" \
+        sed -i -E -e "s/package=\"app[.]echolocal[.]notes([.]v[0-9]+)?\"/package=\"$new\"/" \
+               -e "s/android:label=\"Echo Local( [0-9.]+)?\"/android:label=\"Echo Local $ECHO_VERSION\"/" \
                -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$code\"/" \
                -e "s/android:versionName=\"[0-9.]*\"/android:versionName=\"$ECHO_VERSION\"/" \
                -e 's/android:name="\.Recorder"/android:name="app.echolocal.notes.Recorder"/' \
@@ -120,7 +131,7 @@ else
 fi
 export APP
 curl --fail --silent --show-error --location --retry 3 --max-time 180 \
-   "https://github.com/eric03145100-tech/Echo-Local/releases/download/v$previous.0/EchoLocal-$previous-Android.apk" -o "$old"
+   "https://github.com/eric03145100-tech/Echo-Local/releases/download/$previous_tag/EchoLocal-$previous-Android.apk" -o "$old"
 printf '%s  %s\n' "$previous_sha" "$old" | sha256sum -c -
 previous_cert=$(signer "$old")
 if [[ $prior == "$base" ]]; then [[ $previous_cert == "$old_cert" ]]; fi
@@ -226,7 +237,7 @@ def asleep():
 launch()
 find('背景錄音.*待命')
 screen('android-home')
-if os.environ['ECHO_VERSION']=='1.0.1':
+if os.environ['ECHO_VERSION'] in ('1.0.1','1.0.2'):
     find('匯入檔案',True)
     find('選擇檔案')
     screen('android-import')

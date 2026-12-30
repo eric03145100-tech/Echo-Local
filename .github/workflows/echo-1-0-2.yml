@@ -1,0 +1,108 @@
+name: Echo 1.0.2 packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        description: Build missing downloads in the 1.0.2 release draft
+        default: all
+        options: [all, Android, Windows, Mac, Linux, MacPortable, Checksums]
+
+permissions:
+  contents: read
+
+env:
+  ECHO_VERSION: '1.0.2'
+  GH_REPO: eric03145100-tech/Echo-Local
+  PYTHONUTF8: '1'
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'eric03145100-tech/Echo-Local' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/tags/v1.0.2'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ inputs.platform == 'all' && fromJSON('["Android","Windows","Mac","Linux"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ fromJSON('{"Android":"ubuntu-24.04","Windows":"windows-2025","Mac":"macos-15-intel","Linux":"ubuntu-24.04","MacPortable":"ubuntu-24.04","Checksums":"ubuntu-24.04"}')[matrix.platform] }}
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ matrix.platform }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify tag and original file bytes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout-index --all --force
+          grep -Fq "<title>Echo Local $ECHO_VERSION" web/index.html
+          test -s web/codec/decoder.wasm
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: matrix.platform != 'Android' && matrix.platform != 'Checksums'
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build and check packages without credentials
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          case "$TARGET" in
+            Android)
+              TZ=Asia/Taipei node --test tests/*.test.mjs
+              bash .github/workflows/echo-android.sh
+              (cd android-check && zip -q "../out/EchoLocal-$ECHO_VERSION-Android-Tests.zip" android-*.png android-results.txt)
+              ;;
+            Windows) python .github/workflows/echo-desktop.py ;;
+            Mac) python3 .github/workflows/echo-desktop.py ;;
+            Linux)
+              mkdir linux
+              CGO_ENABLED=0 go build -trimpath -ldflags='-s -w -buildid=' -o linux/EchoLocal main.go background.go
+              linux/EchoLocal --headless &
+              server=$!
+              trap 'kill "$server" || true' EXIT
+              for path in index.html app.js decode-media.mjs codec/decoder.wasm; do
+                curl --retry-connrefused --retry 5 -fsSL "http://127.0.0.1:48931/$path" | cmp - "web/$path"
+              done
+              printf '%s\n' '執行 EchoLocal，結束前請先儲存。Linux 版請在瀏覽器中錄音。' > linux/README.txt
+              (cd linux && zip -q ../out/EchoLocal-1.0.2-Linux-x64.zip EchoLocal README.txt)
+              git archive --format=zip --output=out/EchoLocal-1.0.2-Web.zip HEAD:web
+              git archive --format=zip --output=out/EchoLocal-1.0.2-iOS-Xcode.zip HEAD Echo-iOS
+              ;;
+            MacPortable)
+              for arch in amd64 arm64; do
+                mkdir "$arch"
+                exe="$arch/EchoLocal.command"
+                CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags='-s -w -buildid=' -o "$exe" main.go background.go
+                go version -m "$exe" | grep -F "GOARCH=$arch"
+                python3 - "$exe" <<'PY'
+          import mmap,sys,pathlib
+          with open(sys.argv[1],'rb') as f,mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as exe:
+              for name in ('index.html','app.js','decode-media.mjs','codec/decoder.wasm'):
+                  assert exe.find((pathlib.Path('web')/name).read_bytes())!=-1
+          PY
+                printf '%s\n' '執行 EchoLocal.command，使用期間保留終端機。此可攜版為交叉編譯，未在 Mac 上試跑或公證。' > "$arch/README.txt"
+                (cd "$arch" && zip -q "../out/EchoLocal-1.0.2-Mac-$arch-Portable.zip" EchoLocal.command README.txt)
+              done
+              ;;
+            Checksums) ;;
+          esac
+      - name: Stage missing files in the tagged draft and compare GitHub digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/v1.0.2" --jq .sha)" = "$GITHUB_SHA"
+          PY=python3
+          if [[ "$TARGET" == Windows ]]; then PY=python; fi
+          "$PY" .github/workflows/stage-102.py

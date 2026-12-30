@@ -21,7 +21,7 @@ WIN_EXE = 'EchoLocal.exe'
 ROOT = Path.cwd()
 OUT = ROOT / 'out'
 VERSION = os.environ.get('ECHO_VERSION', '1.0')
-BUILD = {'1.0': '1000', '1.0.1': '1001'}[VERSION]
+BUILD = {'1.0': '1000', '1.0.1': '1001', '1.0.2': '1002'}[VERSION]
 
 # All paths come from environment variables, not interpolation into PowerShell code.
 WINDOWS_INSTALL = r"""@echo off
@@ -196,7 +196,14 @@ def mac(stage, tmp, archive, arch):
     app = stage / APP
     content = app / 'Contents'
     helper = content / 'Helpers' / 'EchoServer'
-    build_go(helper, arch, 'darwin')
+    universal = VERSION == '1.0.2'
+    if universal:
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        for cpu in ['amd64', 'arm64']:
+            build_go(tmp / cpu, cpu, 'darwin')
+        run('xcrun', 'lipo', '-create', tmp / 'amd64', tmp / 'arm64', '-output', helper)
+    else:
+        build_go(helper, arch, 'darwin')
     run('codesign', '--force', '--sign', '-', '--timestamp=none', helper)
     manifest = dict(CFBundleName='Echo Local', CFBundleDisplayName='Echo Local',
                     CFBundleIdentifier='app.echolocal.desktop', CFBundlePackageType='APPL',
@@ -211,10 +218,12 @@ def mac(stage, tmp, archive, arch):
     exe = content / 'MacOS' / 'EchoLocal'
     exe.parent.mkdir()
     native = 'arm64' if arch == 'arm64' else 'x86_64'
-    run('xcrun', 'clang', '-arch', native, '-mmacosx-version-min=13.0',
+    cpus = ['x86_64', 'arm64'] if universal else [native]
+    flags = [flag for cpu in cpus for flag in ['-arch', cpu]]
+    run('xcrun', 'clang', *flags, '-mmacosx-version-min=13.0',
         '-fobjc-arc', '-fblocks', '-framework', 'Cocoa', source, '-o', exe)
     for target in (exe, helper):
-        run('xcrun', 'lipo', target, '-verify_arch', native)
+        run('xcrun', 'lipo', target, '-verify_arch', *cpus)
     run('codesign', '--force', '--sign', '-', '--timestamp=none', app)
     run('codesign', '--verify', '--strict', '--deep', app)
     run('ditto', '-c', '-k', '--keepParent', stage, archive)
@@ -311,7 +320,7 @@ def main():
     win = sys.platform == 'win32'
     arch = {'x86_64':'amd64','amd64':'amd64','arm64':'arm64'}.get(platform.machine().lower())
     check((win and arch == 'amd64') or (sys.platform == 'darwin' and arch), 'Unsupported host')
-    label = 'Windows' if win else 'Mac-' + arch
+    label = 'Windows' if win else 'Mac-' + ('Universal' if VERSION == '1.0.2' else arch)
     OUT.mkdir(exist_ok=True)
     name = f'EchoLocal-{VERSION}-{label}.zip'
     archive = OUT / name
