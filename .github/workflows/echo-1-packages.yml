@@ -1,0 +1,89 @@
+name: Echo 1.0 installation tests and release files
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/echo-1-packages.yml']
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Test and add any missing downloads
+        type: choice
+        default: all
+        options: [all, Windows, Mac-arm64, Mac-amd64, Android, Apple]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: echo-local-1-installers
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    if: >-
+      github.repository == 'eric03145100-tech/Echo-Local' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.run_number == 1)
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Apple, host: macos-15 }
+          - { platform: Android, host: ubuntu-24.04 }
+          - { platform: Windows, host: windows-2025 }
+          - { platform: Mac-arm64, host: macos-15 }
+          - { platform: Mac-amd64, host: macos-15-intel }
+    name: Install and test ${{ matrix.platform }}
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.platform }}
+      PYTHONUTF8: '1'
+      PYTHONUNBUFFERED: '1'
+      GH_REPO: eric03145100-tech/Echo-Local
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == matrix.platform
+        with:
+          persist-credentials: false
+      - name: Confirm app source is identical to v1.0.0 and check missing files
+        id: checks
+        if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == matrix.platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PY=python3
+          if [[ "$TARGET" == Windows ]]; then PY=python; fi
+          git -c core.autocrlf=false checkout-index --all --force
+          "$PY" .github/workflows/echo-assets.py check
+      - name: Test the 1.0 application and run the platform installer
+        if: steps.checks.outputs.build == 'yes'
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            Apple) bash .github/workflows/echo-apple-1.sh ;;
+            Android)
+              TZ=Asia/Taipei node --test tests/*.test.mjs
+              bash .github/workflows/echo-android.sh
+              (cd android-check && zip -q ../out/EchoLocal-1.0-Android-Tests.zip android-*.png android-results.txt)
+              ;;
+            Windows) go version; python .github/workflows/echo-desktop.py ;;
+            Mac-*) go version; python3 .github/workflows/echo-desktop.py ;;
+            *) exit 1 ;;
+          esac
+      - name: Attach only tested files and compare GitHub SHA-256
+        if: success() && steps.checks.outputs.build == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PY=python3
+          if [[ "$TARGET" == Windows ]]; then PY=python; fi
+          "$PY" .github/workflows/echo-assets.py publish
