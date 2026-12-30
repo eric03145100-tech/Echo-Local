@@ -13,6 +13,7 @@ import Combine
     @Published var paused = false
     @Published var warning = ""
     @Published var files: [URL] = []
+    @Published var recordings: [Lecture] = []
     @Published var marks: [String] = []
     @Published var requesting = false
     private var backgroundStart: (Date, TimeInterval)?
@@ -58,6 +59,14 @@ import Combine
     var seconds: Int { Int(recorder?.currentTime ?? 0) }
     func refresh() {
         files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "m4a" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        // Read each sidecar once per refresh, never on each search keystroke.
+        let urls = files
+        Task {
+            let rows = await Task.detached(priority: .userInitiated) {
+                urls.map { Lecture(url: $0) }
+            }.value
+            if files == urls { recordings = rows }
+        }
     }
     func begin() {
         guard !requesting, recorder == nil else { return }
@@ -140,6 +149,8 @@ struct RecorderView: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var c = Capture()
     @State private var note = ""
+    @State private var query = ""
+    @State private var review: Lecture?
     @State private var showCamera = false
     @State private var confirm = false
     @State private var showAssistant = false
@@ -153,44 +164,130 @@ struct RecorderView: View {
         return id + "." + String(vocabularyDay.timeIntervalSince1970)
     }
 
-    var body: some View {
-        VStack {
-            if !c.warning.isEmpty { Text(c.warning).foregroundColor(.red) }
-            if c.recorder != nil {
+    private var keyword: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func addNote() {
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { c.mark(text); note = "" }
+    }
+
+    private var recording: some View {
+        List {
+            Section {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text("\(c.paused ? "已暫停" : "錄音中")  \(c.seconds / 60) 分 \(c.seconds % 60) 秒").font(.title2.monospacedDigit())
+                    HStack {
+                        Label(c.paused ? "已暫停" : "錄音中", systemImage: c.paused ? "pause.circle" : "record.circle")
+                            .foregroundColor(c.paused ? .secondary : .red)
+                        Spacer()
+                        Text(clockLabel(c.seconds)).font(.title2.monospacedDigit().bold())
+                    }
                 }
-                List(Array(c.marks.enumerated()), id: \.offset) { row in Text(row.element) }
                 HStack {
-                    TextField("寫筆記", text: $note).textFieldStyle(.roundedBorder)
-                    Button("加入") { c.mark(note); note = "" }.disabled(note.isEmpty)
+                    Button { c.toggle() } label: {
+                        Label(c.paused ? "繼續" : "暫停", systemImage: c.paused ? "play.fill" : "pause.fill")
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                    }.buttonStyle(.borderedProminent)
+                    Button(role: .destructive) { confirm = true } label: {
+                        Label("結束", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 32)
+                    }.buttonStyle(.bordered)
+                }
+            }
+            Section {
+                HStack {
+                    TextField("寫下重點或作業", text: $note).submitLabel(.done).onSubmit(addNote)
+                    Button("加入", action: addNote).buttonStyle(.borderless).frame(minHeight: 44)
+                        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 HStack {
-                    Button("拍照") { showCamera = true }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                    Button("標記") { c.mark("重點") }
-                    Button(c.paused ? "繼續" : "暫停") { c.toggle() }
-                    Button("結束", role: .destructive) { confirm = true }
-                }.buttonStyle(.bordered)
-            } else {
-                Button("開始錄音") { c.begin() }.buttonStyle(.borderedProminent).disabled(c.requesting)
-                List(c.files, id: \.self) { file in
-                    VStack(alignment: .leading) {
-                        ShareLink(item: file) { Text(file.lastPathComponent) }.buttonStyle(.borderless)
-                        Button("檢查音長與靜音") { c.audit(file) }.buttonStyle(.borderless)
-                        let notes = file.deletingPathExtension().appendingPathExtension("txt")
-                        if FileManager.default.fileExists(atPath: notes.path) { ShareLink("匯出筆記", item: notes) }
+                    Button { c.mark("重點") } label: {
+                        Label("標記", systemImage: "bookmark").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    Button { showCamera = true } label: {
+                        Label("拍照", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 44)
+                    }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                }.buttonStyle(.borderless)
+            }
+            if !c.marks.isEmpty {
+                Section("最新筆記") {
+                    ForEach(Array(c.marks.indices.reversed()), id: \.self) { i in
+                        NoteRow(mark: LectureMark(c.marks[i]))
                     }
                 }
             }
-            HStack(spacing: 24) {
+        }.scrollDismissesKeyboard(.interactively)
+    }
+
+    private var library: some View {
+        let results = c.recordings.filter { $0.matches(keyword) }
+        return List {
+            Section {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField("搜尋筆記、日期或檔名", text: $query)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                        }.accessibilityLabel("清除搜尋").buttonStyle(.borderless)
+                    }
+                }.frame(minHeight: 44)
+                if results.isEmpty {
+                    Text(keyword.isEmpty ? "錄完第一堂課，就能點筆記回聽。" : "找不到相符的錄音或筆記。")
+                        .foregroundColor(.secondary)
+                }
+                ForEach(results) { item in
+                    Button { review = item } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(item.title).font(.headline).foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "play.circle").font(.title2)
+                            }
+                            if let mark = item.filtered(keyword).first ?? item.marks.first {
+                                NoteRow(mark: mark).lineLimit(2)
+                            } else {
+                                Text(item.url.lastPathComponent).font(.subheadline).foregroundColor(.secondary)
+                            }
+                        }.padding(.vertical, 6)
+                    }
+                }
+            } header: {
+                Text("錄音資料庫").font(.title2.bold()).foregroundColor(.primary)
+            }
+        }.scrollDismissesKeyboard(.immediately)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !c.warning.isEmpty {
+                Button { c.warning = "" } label: {
+                    HStack { Text(c.warning).multilineTextAlignment(.leading); Image(systemName: "xmark") }
+                        .font(.callout).padding(8)
+                }.accessibilityHint("點一下關閉提示")
+            }
+            if c.recorder != nil { recording } else { library }
+            HStack(spacing: 14) {
                 Button { showVocabulary = true } label: {
                     Label("詞庫", systemImage: "book").frame(minHeight: 44)
                 }
+                Spacer()
                 Button { showAssistant = true } label: {
                     Label("詢問 AI 助理", systemImage: "bubble.left.and.bubble.right").frame(minHeight: 44)
                 }
+            }.padding(.horizontal)
+            if c.recorder == nil {
+                Button { query = ""; c.begin() } label: {
+                    Label("開始錄音", systemImage: "mic.fill").font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }.buttonStyle(.borderedProminent).disabled(c.requesting)
+                    .padding(.horizontal).padding(.bottom, 6)
             }
-        }.padding().onAppear { c.refresh() }
+        }.onAppear { c.refresh() }
+        .sheet(item: $review) { item in
+            LectureReview(lecture: item, filter: keyword) {
+                review = nil
+                c.audit(item.url)
+            }
+        }
         .sheet(isPresented: $showVocabulary) {
             VocabularyView(book: vocabulary, recording: c.recorder != nil, online: $autoVocabulary) { word in
                 note += (note.isEmpty ? "" : " ") + word
@@ -231,5 +328,191 @@ struct RecorderView: View {
         }
         .fullScreenCover(isPresented: $showCamera) { Camera { photo in if let image = photo { c.mark("板書", photo: image) }; showCamera = false } }
         .confirmationDialog("儲存錄音？", isPresented: $confirm) { Button("結束並儲存") { if !note.isEmpty { c.mark(note); note = "" }; c.stop() } }
+    }
+}
+
+private func clockLabel(_ seconds: Int) -> String {
+    let minutes = String(format: "%02d:%02d", seconds / 60 % 60, seconds % 60)
+    return seconds >= 3600 ? "\(seconds / 3600):" + minutes : minutes
+}
+
+struct LectureMark {
+    let time: Int
+    let text: String
+    init(_ line: String) {
+        if line.first == "[", let end = line.range(of: "s]"),
+           let value = Int(line[line.index(after: line.startIndex)..<end.lowerBound]), value >= 0 {
+            time = value
+            text = String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces)
+        } else {
+            time = 0
+            text = line
+        }
+    }
+}
+
+struct Lecture: Identifiable {
+    let url: URL
+    var id: URL { url }
+    let title: String
+    let marks: [LectureMark]
+    var notes: URL { url.deletingPathExtension().appendingPathExtension("txt") }
+    init(url: URL) {
+        self.url = url
+        let resources = try? url.resourceValues(forKeys: [.creationDateKey])
+        if let date = resources?.creationDate {
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "zh_TW")
+            format.dateFormat = "yyyy/MM/dd EEE HH:mm"
+            title = format.string(from: date)
+        } else {
+            title = url.deletingPathExtension().lastPathComponent
+        }
+        let path = url.deletingPathExtension().appendingPathExtension("txt")
+        let raw = (try? String(contentsOf: path, encoding: .utf8)) ?? ""
+        marks = raw.split(whereSeparator: { $0.isNewline }).map { LectureMark(String($0)) }
+    }
+    func filtered(_ query: String) -> [LectureMark] {
+        query.isEmpty ? marks : marks.filter { $0.text.localizedStandardContains(query) }
+    }
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || title.localizedStandardContains(query) || url.lastPathComponent.localizedStandardContains(query)
+            || marks.contains { $0.text.localizedStandardContains(query) }
+    }
+}
+
+private struct NoteRow: View {
+    let mark: LectureMark
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(clockLabel(mark.time)).font(.subheadline.monospacedDigit()).foregroundColor(.accentColor)
+            Text(mark.text).foregroundColor(.primary).multilineTextAlignment(.leading)
+        }
+    }
+}
+
+private struct LectureReview: View {
+    let lecture: Lecture
+    @State var filter: String
+    let audit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVAudioPlayer?
+    @State private var position: Double = 0
+    @State private var playing = false
+    @State private var rate: Float = 1
+    @State private var errorText = ""
+    private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+
+    private func load() {
+        if lecture.filtered(filter).isEmpty { filter = "" }
+        do {
+            let audio = try AVAudioPlayer(contentsOf: lecture.url)
+            audio.enableRate = true
+            player = audio
+        } catch { errorText = "無法開啟音檔，仍可查看筆記。" }
+    }
+    private func seek(_ seconds: Double) {
+        guard let audio = player else { return }
+        position = min(audio.duration, max(0, seconds))
+        audio.currentTime = position
+    }
+    private func play() {
+        guard let audio = player else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback)
+            try session.setActive(true)
+            if position >= audio.duration { seek(0) }
+            audio.rate = rate
+            playing = audio.play()
+            errorText = playing ? "" : "無法播放，請檢查音檔。"
+        } catch { errorText = error.localizedDescription }
+    }
+    private var controls: some View {
+        VStack(spacing: 4) {
+            Slider(value: Binding(get: { position }, set: { seek($0) }),
+                   in: 0...max(0.01, player?.duration ?? 0))
+                .accessibilityLabel("錄音進度")
+            HStack {
+                Text(clockLabel(Int(position)))
+                Spacer()
+                Text(clockLabel(Int(player?.duration ?? 0)))
+            }.font(.caption.monospacedDigit()).foregroundColor(.secondary)
+            HStack {
+                Button { seek(position - 10) } label: {
+                    Image(systemName: "gobackward.10").frame(width: 44, height: 44)
+                }.accessibilityLabel("倒退十秒")
+                Spacer()
+                Button {
+                    if playing { player?.pause(); playing = false } else { play() }
+                } label: {
+                    Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 48))
+                }.accessibilityLabel(playing ? "暫停" : "播放")
+                Spacer()
+                Button { seek(position + 10) } label: {
+                    Image(systemName: "goforward.10").frame(width: 44, height: 44)
+                }.accessibilityLabel("快轉十秒")
+                Spacer()
+                Menu {
+                    ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { speed in
+                        Button("\(speed.formatted())×") { rate = speed; player?.rate = speed }
+                    }
+                } label: {
+                    Text("\(rate.formatted())×").font(.headline).frame(minWidth: 44, minHeight: 44)
+                }.accessibilityHint("調整播放速度")
+            }.font(.title2).buttonStyle(.borderless)
+        }.disabled(player == nil)
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                if !errorText.isEmpty { Text(errorText).foregroundColor(.red) }
+                Section { controls }
+                Section("點筆記回聽") {
+                    HStack {
+                        TextField("搜尋這堂課的筆記", text: $filter)
+                        if !filter.isEmpty {
+                            Button("清除") { filter = "" }.buttonStyle(.borderless)
+                        }
+                    }.frame(minHeight: 44)
+                    let notes = lecture.filtered(filter)
+                    if notes.isEmpty {
+                        Text(lecture.marks.isEmpty ? "這段錄音沒有筆記。" : "找不到相符的筆記。")
+                            .foregroundColor(.secondary)
+                    }
+                    ForEach(notes.indices, id: \.self) { i in
+                        let mark = notes[i]
+                        Button {
+                            seek(Double(mark.time))
+                            play()
+                        } label: {
+                            NoteRow(mark: mark).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.disabled(player == nil)
+                    }
+                }
+                Section {
+                    ShareLink("匯出錄音", item: lecture.url)
+                    if !lecture.marks.isEmpty { ShareLink("匯出筆記", item: lecture.notes) }
+                    Button("檢查音長與靜音", action: audit)
+                }
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle(lecture.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+        .onAppear(perform: load)
+        .onReceive(ticker) { _ in
+            guard playing, let audio = player else { return }
+            playing = audio.isPlaying
+            position = audio.currentTime
+        }
+        .onDisappear {
+            player?.stop()
+            player = nil
+            playing = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
