@@ -5,7 +5,7 @@ import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
 import {mountCommons} from './commons.js'
 import {home} from './home.js'
 import {mountReview} from './review.js'
-let desk,noteMeta
+let desk,noteMeta,syncTools
 import {initSpeech} from './speech.js'
 import {study,scope} from './academics.js'
 import {mountNetwork} from './network.js'
@@ -94,10 +94,25 @@ async function recover(header,pcm,start){
  await persist(r);say('已另存較長的收音，請至檔案庫回聽復原副本。')
 }
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
-function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r).then(k=>{desk?.changed(r);return k})}
-function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
+// Reject stale tabs after a sync has replaced a document. Keep these markers
+// separate from the ordinary revision, which changes on each local keystroke.
+function persist(r){
+ r.rev=id();r.updated=Date.now()
+ const key='s'+r.id, snap={...r,events:r.events.slice()}
+ return new Promise((ok,no)=>{
+  const t=db.transaction('data','readwrite'),store=t.objectStore('data'),q=store.get('echo-mark:'+r.id)
+  let stale=false
+  q.onsuccess=()=>{
+   if(q.result!==snap.syncMark){stale=true;t.abort();return}
+   store.put(snap,key)
+  }
+  t.oncomplete=()=>{desk?.changed(r);ok(key)}
+  t.onabort=()=>no(stale?Error('此篇已在其他分頁同步，請先備份本頁更動再重新開啟。'):t.error)
+ })
+}
+function save(){read();invalidate();return persist(s).catch(e=>say(e?.message?.includes('分頁')?e.message:'儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+async function load(a){syncTools?.stop();media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -450,6 +465,25 @@ async function build(review){
  }catch(e){say('未完全匯出，請備份後重試。'+e.message)}finally{building=false}
 }
 $('make').onclick=()=>build(false);$('review').onclick=()=>build(true)
+$('notesPanel').onclick=guard(async()=>{
+ if($('note').value.trim())return say('請先將輸入中的文字加入筆記，再整理本篇。')
+ const current=s
+ try{
+  const [{notesPanel},skills]=await Promise.all([import('./notes-panel.mjs'),get('commands5')])
+  if(current!==s||busy()||$('dialog').open)return
+  read()
+  if(!s.events.length)return say('請先新增手記或逐字稿。')
+  modal('筆記、期限與信件','<div id="reviewedNotes"></div>')
+  const audio=$('play')
+  let lastJump=null
+  const jump=s.parts&&audio.src?(t)=>{
+   if(!audio.paused&&lastJump===t){audio.pause();return}
+   lastJump=t;audio.currentTime=t;return audio.play()
+  }:null
+  const dispose=notesPanel($('reviewedNotes'),s,jump,{templates,skills})
+  clean=()=>{if(jump)audio.pause();dispose()}
+ }catch(err){if($('reviewedNotes'))$('dialog').close();say('無法整理，原始紀錄仍保留。'+err.message)}
+})
 $('new').onclick=guard(async()=>{await save();await load(empty());window.echoPanel(0);$('rec').textContent='● 開始錄音';say('已建立新筆記。可直接開始錄音。')})
 async function bundle(){read();let files={'lesson.json':strToU8(JSON.stringify(s))};if(s.parts)files['audio.wav']=new Uint8Array(await (await audio()).arrayBuffer());return zipSync(files,{level:0})}
 $('backup').onclick=guard(async()=>{let b=await bundle();link($('links'),'Echo-'+s.id.slice(0,6)+'.zip',new Blob([b],{type:'application/zip'})).click()})
@@ -458,7 +492,7 @@ async function restore(b){
  let data=unzipSync(b,{filter:x=>{total+=x.originalSize;if(total>850000000)throw Error('備份太大');return ['lesson.json','audio.wav'].includes(x.name)}})
  let a=JSON.parse(strFromU8(data['lesson.json']))
  if(!Object.hasOwn(profiles,a.role)||!Object.hasOwn(industry,a.industry)||!Object.hasOwn(fieldName,a.field)||!Array.isArray(a.events)||a.events.some(e=>!/^[-a-f0-9]{36}$/.test(e.id)||typeof e.text!=='string'||(e.img&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.img))))throw Error('無效的 Echo 備份')
- a.id=id();a.parts=0;for(let x of a.events){if(x.t!=null&&!Number.isFinite(x.t))throw Error('時間碼不正確');x.hits=Array.isArray(x.hits)?x.hits.filter(k=>typeof k==='string'):[]}
+ a.id=id();delete a.syncMark;a.parts=0;for(let x of a.events){if(x.t!=null&&!Number.isFinite(x.t))throw Error('時間碼不正確');x.hits=Array.isArray(x.hits)?x.hits.filter(k=>typeof k==='string'):[]}
  if(data['audio.wav']){
  let pcm=new Int16Array(data['audio.wav'].slice(44).buffer)
  for(let i=0;i<pcm.length;i+=192000)await put(a.id+':'+a.parts++,pcm.slice(i,i+192000))
@@ -738,4 +772,52 @@ $('draft6').onclick=guard(async()=>{
 })
 
 await initPersonal({get,put},()=>busy()||modelBusy()).catch(()=>say('個人學習無法啟用，仍可使用原文。'))
-mountStorage({button:$('cloud'),modal,guard,bundle,restore,current:()=>s,save})
+async function commitSync(database,doc,rev,result,check){
+ const mark=id(),key='s'+doc.id,pair='echo-pair:'+result.link.book.docId
+ const next={...result.doc,syncMark:mark,rev:id(),updated:Date.now()}
+ await new Promise((ok,no)=>{
+  const tx=database.transaction('data','readwrite'),store=tx.objectStore('data')
+  const a=store.get(key),b=store.get(pair)
+  let reason
+  b.onsuccess=()=>{
+   try{
+    check()
+    if(a.result?.rev!==rev||a.result?.syncMark!==doc.syncMark||a.result?.trash)throw Error('本機版本變動，請重新開啟後比對。')
+    if(b.result&&b.result!==doc.id)throw Error('這篇已在另一份筆記配對。')
+    store.put(mark,'echo-mark:'+doc.id)
+    store.put(result.link,'echo-link:'+doc.id)
+    store.put(doc.id,pair)
+    store.put(next,key)
+   }catch(e){reason=e;tx.abort()}
+  }
+  tx.oncomplete=ok
+  tx.onabort=()=>no(reason||Error('同步儲存失敗，請先備份並確認可用空間。'))
+ })
+ if(doc!==s||doc.rev!==rev){syncTools?.stop();throw Error('請從檔案庫重新開啟剛同步的筆記。')}
+ Object.assign(doc,next)
+ $('title').value=s.title
+ register(s.template,s.templateSections);select(s.template)
+ invalidate();desk?.changed(s);render()
+}
+const openSync=guard(async()=>{
+ const doc=s
+ try{
+   if(!syncTools){
+    const {syncController}=await import('./sync-panel.mjs')
+    syncTools??=syncController({$,modal,current:()=>s,ready:()=>!busy()&&!modelBusy()&&!s.trash,get,db,commit:commitSync,
+     readNotes:async(doc,rows,created,title)=>{
+      if(s!==doc||busy()||doc.events.length||doc.parts||doc.draft||doc.title||doc.syncMark)throw Error('筆記已變更，請重新開啟。')
+      s.created=created;$('title').value=title
+      s.events=rows.map(row=>({...row,id:id(),img:'',hits:match(row.text)}))
+      const saved=await save();render()
+      if(!saved)throw Error('目前只保留在本頁，請先備份。')
+     }})
+   }
+   if(doc!==s||busy())return
+   const dispose=syncTools.open()
+   if(dispose)clean=dispose
+ }catch(e){say('同步暫時無法開啟。'+e.message)}
+})
+$('textSync').onclick=openSync
+mountStorage({button:$('cloud'),modal,guard,bundle,restore,current:()=>s,save,privateSync:openSync})
+if(new URLSearchParams(location.search).get('sync')==='open'&&!$('dialog').open)openSync()

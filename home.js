@@ -23,7 +23,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  const history=$('history'),deck=$('rec').parentElement
  const station=document.createElement('div');station.id='station';header.after(station);station.append(deck.parentElement,$('syncState'),$('status'))
  header.querySelector('.logo').insertAdjacentHTML('afterbegin',icon('音檔'))
- header.querySelector('strong').textContent='隨堂筆記'
+ header.querySelector('strong').textContent='隨堂筆記 · 1.0'
  history.insertAdjacentHTML('afterbegin',icon('檔案'))
  $('new').title='新建錄音或筆記'
  $('cloud').title='儲存與備份'
@@ -31,7 +31,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  deck.insertAdjacentHTML('beforeend','<button id="loadAudio">'+icon('匯入')+'匯入影音</button><button id="studyNow">'+icon('複習')+'複習</button>')
  $('loadAudio').onclick=()=>{if(blocked())return say('請先等候目前操作完成。');$('audiofile').click()}
  $('title').placeholder='這堂課叫什麼？可稍後填寫'
- setup.insertAdjacentHTML('afterbegin','<div class="row studyTitle"><h2 class="grow" id="lessonHead">新筆記</h2></div>')
+ setup.insertAdjacentHTML('afterbegin','<div class="row studyTitle"><h2 class="grow" id="lessonHead">新筆記</h2><button type="button" id="textSync" aria-haspopup="dialog">雙向同步</button></div>')
  $('count').insertAdjacentHTML('beforebegin','<button id="readAlong">'+icon('複習')+'複習</button>')
  $('readAlong').onclick=()=>$('studyNow').click()
  $('add').insertAdjacentHTML('beforebegin','<button id="newTodo">'+icon('待辦')+'待辦</button>')
