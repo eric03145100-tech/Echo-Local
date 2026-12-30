@@ -431,19 +431,69 @@ private struct LectureReview: View {
     @State private var transcribing = false
     @State private var labels = EchoLabels()
     @State private var player: AVAudioPlayer?
+    @State private var gainTask: Task<Void, Never>?
+    @State private var hasCopy = false
+    @State private var enhanced = false
+    private var gainURL: URL { VoiceGain.copyURL(for: lecture.url) }
+    private var selectedURL: URL { enhanced ? gainURL : lecture.url }
     @State private var position: Double = 0
     @State private var playing = false
     @State private var rate: Float = 1
     @State private var errorText = ""
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
-    private func load() {
-        if lecture.filtered(filter).isEmpty { filter = "" }
+    private func load(enhanced useCopy: Bool) {
         do {
-            let audio = try AVAudioPlayer(contentsOf: lecture.url)
+            let audio = try AVAudioPlayer(contentsOf: useCopy ? gainURL : lecture.url)
             audio.enableRate = true
+            let resume = playing
+            player?.stop()
+            playing = false
+            enhanced = useCopy
             player = audio
+            seek(position)
+            errorText = ""
+            if resume { play() }
         } catch { errorText = "無法開啟音檔，仍可查看筆記。" }
+    }
+
+    private func enhance() {
+        guard gainTask == nil else { return }
+        errorText = ""
+        gainTask = Task { @MainActor in
+            defer { gainTask = nil }
+            do {
+                _ = try await VoiceGain.makeCopy(of: lecture.url)
+                guard !Task.isCancelled else { return }
+                hasCopy = true
+                // Never increase the volume on a playing track without warning.
+                player?.pause()
+                playing = false
+                load(enhanced: true)
+            } catch is CancellationError {
+                hasCopy = FileManager.default.fileExists(atPath: gainURL.path)
+            } catch {
+                hasCopy = FileManager.default.fileExists(atPath: gainURL.path)
+                errorText = "增益未完成，請確認單聲道音檔與可用空間。原音已保留。"
+            }
+        }
+    }
+
+    @ViewBuilder private var gainControls: some View {
+        if let job = gainTask {
+            ProgressView("正在製作增益副本")
+            Button("取消處理") { job.cancel() }
+        } else if hasCopy {
+            Picker("回聽與轉寫", selection: Binding(get: { enhanced }, set: { load(enhanced: $0) })) {
+                Text("原音").tag(false)
+                Text("人聲增益").tag(true)
+            }.pickerStyle(.segmented)
+            ShareLink("匯出增益副本 WAV", item: gainURL)
+        } else {
+            Button("人聲增益", action: enhance).disabled(player == nil)
+            Text("自動放大小聲片段，最高 24 dB。另存 WAV，每小時約 318 MB。底噪也可能變大，請先調低播放音量。")
+                .font(.footnote).foregroundColor(.secondary)
+        }
     }
     private func seek(_ seconds: Double) {
         guard let audio = player else { return }
@@ -504,11 +554,12 @@ private struct LectureReview: View {
                 if !errorText.isEmpty { Text(errorText).foregroundColor(.red) }
                 Section { controls }
                 Section {
-                    Button("在裝置上轉寫錄音") {
+                    gainControls
+                    Button(enhanced ? "在裝置上轉寫增益副本" : "在裝置上轉寫錄音") {
                         player?.pause()
                         playing = false
                         transcribing = true
-                    }.disabled(player == nil)
+                    }.disabled(player == nil || gainTask != nil)
                 }
                 Section {
                     if !labels.summary.isEmpty { Text(labels.summary) }
@@ -537,9 +588,9 @@ private struct LectureReview: View {
                     }
                 }
                 Section {
-                    ShareLink("匯出錄音", item: lecture.url)
+                    ShareLink("匯出原音", item: lecture.url)
                     if !lecture.marks.isEmpty { ShareLink("匯出筆記", item: lecture.notes) }
-                    Button("檢查音長與靜音", action: audit)
+                    Button("檢查原音長度與靜音", action: audit)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
@@ -551,15 +602,21 @@ private struct LectureReview: View {
             EchoLabelEditor(url: lecture.url)
         }
         .sheet(isPresented: $transcribing) {
-            LocalTranscript(url: lecture.url)
+            LocalTranscript(url: selectedURL)
         }
-        .onAppear { labels = lecture.labels; load() }
+        .onAppear {
+            labels = lecture.labels
+            if lecture.filtered(filter).isEmpty { filter = "" }
+            hasCopy = FileManager.default.isReadableFile(atPath: gainURL.path)
+            load(enhanced: enhanced && hasCopy)
+        }
         .onReceive(ticker) { _ in
             guard playing, let audio = player else { return }
             playing = audio.isPlaying
             position = audio.currentTime
         }
         .onDisappear {
+            gainTask?.cancel()
             player?.stop()
             player = nil
             playing = false
@@ -588,7 +645,7 @@ private struct LectureReview: View {
     }
 
     func start(url: URL, language: String) {
-        guard !running, url.isFileURL, url.pathExtension.lowercased() == "m4a",
+        guard !running, url.isFileURL, ["m4a", "wav"].contains(url.pathExtension.lowercased()),
               FileManager.default.isReadableFile(atPath: url.path) else {
             status = "無法開啟已儲存的錄音。"
             return
