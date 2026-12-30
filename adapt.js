@@ -36,7 +36,8 @@ export function fit(doc){
  }
  if(!steps)return null
  const w=Array.from(weights)
- return {field:doc.field,count,steps,w,signature:hash(JSON.stringify([doc.field,count,steps,w]))}
+ const field=doc.course||doc.campus?JSON.stringify([doc.field,doc.campus||'',doc.course||'']):doc.field
+ return {field,count,steps,w,signature:hash(JSON.stringify([field,count,steps,w]))}
 }
 export function combine(records,field){
  const w=new Map()

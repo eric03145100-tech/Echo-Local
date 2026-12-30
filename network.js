@@ -24,7 +24,7 @@ export function mountNetwork(b){
  b.classList.add('netSwitch');paint(b)
  b.onclick=()=>{
   let sync=false;try{sync=localStorage.echoMirror||localStorage.autoEcho}catch{}
-  if(!allowed&&!confirm('允許 Echo 使用外部服務？\n可連線查詢模型、下載額外模型、更新詞庫及使用雲端備份。AI 送出文字前會再確認。'+(sync?'\n已啟用的私人同步或備份也會恢復，可能傳送音訊與筆記。':'')+'\n本裝置會記住此選擇。關閉後停止新的外部請求，無法撤回已送出的資料。'))return
+  if(!allowed&&!confirm('允許 Echo 使用外部服務？\n可連線查詢模型、下載額外模型、依內建學科主題向維基百科等公開來源自動補詞及使用雲端備份。AI 送出文字前會再確認。'+(sync?'\n已啟用的私人同步或備份也會恢復，可能傳送音訊與筆記。':'')+'\n本裝置會記住此選擇。關閉後停止新的外部請求，無法撤回已送出的資料。'))return
   const value=!allowed
   try{localStorage.setItem(key,value?'on':'off')}catch{}
   apply(value)

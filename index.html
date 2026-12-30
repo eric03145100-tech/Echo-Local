@@ -7,9 +7,9 @@ section,dialog{background:#fff;border:1px solid #dce0d7;border-radius:18px;paddi
 <main><header><b class="logo">Echo<span style="color:#da7253">.</span></b><strong>錄音</strong><span class="grow"></span><button id="netMain" class="netSwitch" role="switch" aria-checked="false">聯網關</button><button id="askEcho">問 AI</button><button id="new" aria-label="新建">＋<span> 新建</span></button><button id="history">檔案庫</button><button id="cloud">儲存與備份</button></header>
 <div class="top"><label>身分<select id="role"></select></label><label id="sector" hidden>行業<select id="industry"></select></label><label><span id="subject">課程類別</span><select id="field"></select></label><label>整理方式<select id="template"></select></label></div>
 <div id="outline"></div>
-<div class="row" style="margin-bottom:14px"><input class="grow" id="title" placeholder="課程或會議名稱" aria-label="課程或會議名稱"><button id="recommend">推薦詞庫</button><button id="dictionary">管理詞庫</button></div>
+<div class="row" style="margin-bottom:14px"><input class="grow" id="title" placeholder="錄音標題" aria-label="錄音標題"><button id="recommend">推薦詞庫</button><button id="dictionary">詞庫</button></div>
 <div class="deck"><div><small class="badge" id="lamp">等待錄音</small><div id="time">00:00:00</div></div><canvas id="wave" width="720" height="108"></canvas><div class="row"><button id="rec">● 頁內錄音</button><button id="flag">★ 標記</button></div></div>
-<div id="syncState" role="status"></div><div id="status" role="status" class="hint">可先匯入投影片。語音辨識在裝置上執行，錄音期間請保持畫面開啟。</div>
+<div id="syncState" role="status"></div><div id="status" role="status" class="hint">可直接開始錄音。錄音時請保持畫面開啟。</div>
 <div class="columns"><div>
 <section><div class="row"><h2 class="grow">我的手記</h2><span class="tag" id="page">課前準備</span></div>
 <textarea id="note" placeholder="記下問題、補充或關鍵字…"></textarea><div class="row"><label class="btn">拍照<input type="file" capture="environment" accept="image/*" id="photo" hidden></label><label class="btn">圖片<input type="file" multiple accept="image/*" id="photos" hidden></label><button id="draw">手繪</button><button id="add" class="primary grow">記下這段</button></div>
@@ -28,7 +28,7 @@ section,dialog{background:#fff;border:1px solid #dce0d7;border-radius:18px;paddi
 <div id="question" hidden><div class="row"><input id="ask" class="grow" placeholder="例如：老師提到的比例？"><button id="search">查原文</button></div><small>只找得到有紀錄的字詞，查無資料會顯示不清楚。</small></div>
 <div id="feed"></div></section>
 <section><div class="row"><h2 class="grow">講義與複習</h2><button id="newTemplate">＋ 用提示詞建模板</button></div><div id="flow" class="muted"></div><label><input type="checkbox" style="width:auto" checked id="auto"> 結束後自動整理三種格式</label><div class="row strip"><button class="primary" id="make">整理講義</button><button id="review">考前複習</button><button id="backup">備份整堂課</button></div><div class="row"><button id="pick6"></button><button id="draft6">產生講義草稿</button></div><button id="outlineAI" hidden>本機 Qwen 整理</button><div class="row"><button id="asText">純文字</button><button id="asSrt">SRT 字幕</button><button id="asMd">Markdown</button></div><div id="downloads" class="row"></div>
-<p><a href="./design.txt" download="Gemini-Instructions.txt">下載 Gemini ／ ChatGPT 設計指令</a></p><details id="help"><summary>資料、學習與使用限制</summary>錄音、影像與筆記先存在本機瀏覽器，清除網站資料或空間不足可能遺失。請匯出備份。開始前請徵得同意。鎖屏、通話或離開網頁可能中斷錄音。自動辨識可能誤聽或漏字，重點及心智圖以原句、時間與詞頻整理。只有確認後才學習錯詞，學習紀錄留在這台裝置。<br><a href="sources.html" target="_blank">資料來源與授權</a></details></section></div></div></main>
+<p><a href="./design.txt" download="Gemini-Instructions.txt">下載 Gemini ／ ChatGPT 設計指令</a></p><details id="help"><summary>資料、學習與使用限制</summary>錄音、影像與筆記先存在本機瀏覽器，清除網站資料或空間不足可能遺失。請匯出備份。開始前請徵得同意。鎖屏、通話或離開網頁可能中斷錄音。自動辨識可能誤聽或漏字，重點及心智圖以原句、時間與詞頻整理。手記可在本機自動收詞，確認過的錯詞用於提示。<br><a href="sources.html" target="_blank">資料來源與授權</a></details></section></div></div></main>
 <div id="studio" hidden role="region" aria-label="錄音工作區">
 <div id="room"><div id="console"><div class="row"><b class="logo">Echo.</b><span class="grow"></span><button id="mini">收合 ↓</button></div>
 <div id="session"></div><div id="meter"></div>

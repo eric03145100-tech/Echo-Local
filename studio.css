@@ -243,3 +243,68 @@ header{margin:0 0 10px;padding:0 0 8px;gap:8px}
 .modelPanel .row:first-child button{padding:7px 9px}
 .modelPanel .row:first-child h2{flex-basis:78px}
 @media(max-width:370px){#aiBar button{font-size:14px;padding-inline:9px}}
+
+#courseLine{display:flex;align-items:stretch;gap:8px;margin-bottom:12px}
+#coursePick{flex:1;min-width:0;position:relative;text-align:left;padding:10px 32px 10px 13px;color:#144f49;background:#f5faf7;border-color:#b7d6ce}
+#coursePick:after{content:"";position:absolute;right:16px;top:calc(50% - 6px);width:8px;height:8px;transform:rotate(45deg);border-right:2px solid;border-bottom:2px solid}
+#coursePick span,#coursePick small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#coursePick small:empty{display:none}
+#coursePick span{font-weight:600}
+#dictionary{margin:0;flex:none;color:#116a60;border-color:#a3c9be}
+#actionsMenu{border-top:1px solid #dce5e2;margin:14px 0 0;padding-top:4px}
+#actionsMenu summary{color:#47605d;font-size:15px;font-weight:500;line-height:44px}
+#panels .top:has(#sector[hidden]){grid-template-columns:1fr 1fr}
+#panels .top label:last-child{grid-column:auto}
+#panels #titleRow{margin-bottom:12px!important}
+#panels #outline{font-size:14px;margin:10px 0}
+#panels #aiBar button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#picker,#vocab{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#picker #fieldGroup{flex:1;min-width:0;text-overflow:ellipsis}
+#picker .row button{white-space:nowrap}
+#picker .results{max-height:clamp(130px,calc(var(--usable,100dvh) - 330px),480px)}
+#dialog .results{overflow:auto;overscroll-behavior:contain;min-width:0}
+#dialog #dh{min-width:0;max-width:calc(100% - 85px);overflow-wrap:anywhere;line-height:1.35}
+#dialog #dbody label{overflow-wrap:anywhere}
+#dialog #dbody label select{display:block;width:100%;margin:4px 0 10px}
+#picker .result,#picker .results>button{display:block;width:100%;text-align:left;line-height:1.45;border-width:0 0 1px;border-radius:0;padding:10px 4px;overflow-wrap:anywhere}
+#picker .result:focus-visible,#picker .result:hover{background:#eaf5ef}
+#picker .result span,.term span{font-weight:600}
+#picker .result small,.term small{display:block;font-weight:400}
+#picker h3{background:#f3f6f2;font-size:14px;color:#45615d;margin:8px 0 2px;padding:5px 8px;border-radius:5px}
+#picker a{margin-inline-start:auto;font-size:14px}
+#vocab #list{max-height:clamp(135px,calc(var(--usable,100dvh) - 412px),420px)}
+#vocab label input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#116a60}
+#vocab details,#vocab p{margin:0}
+#vocab #toggles{justify-content:space-between;gap:4px;font-size:15px}
+#vocab .term{display:flex;align-items:center;gap:8px;padding:7px 1px;border-bottom:1px solid #e1e7e1;overflow-wrap:anywhere;min-height:45px}
+#vocab .term>span{flex:1;min-width:0}
+#vocab .term>small{max-width:39%}
+#vocab .term button{font-size:14px;padding:0 7px}
+#dialog:has(#picker)>.row:first-child,#dialog:has(#vocab)>.row:first-child{top:0}
+@media(max-width:540px),(max-height:540px){
+ #dialog:has(#picker),#dialog:has(#vocab){padding:12px}
+ #picker #fieldGroup{padding-inline:6px}
+ #picker .row button,#vocab button{padding-inline:9px;font-size:14px}
+ #picker .row{gap:5px}
+ #picker .row a{font-size:13px}
+ #dialog #dh{font-size:18px}
+ #picker #filterLine{flex-wrap:nowrap}
+ #vocab #origin{width:100px;padding-inline:4px}
+ #courseLine{margin-bottom:8px}
+ #panels #titleRow{margin-bottom:8px!important}
+ #panels #outline{line-height:1.45}
+}
+@media(max-height:540px){
+ #picker{grid-template-columns:1fr 1fr;gap:5px}
+ #picker #suggest,#picker .row:last-child{grid-column:1/-1}
+ #picker .results{max-height:calc(var(--usable,100dvh) - 195px)}
+ #picker #freeCourse{font-size:14px}
+}
+#panels .top:has(#sector[hidden]) label:last-child{grid-column:auto}
+#panels .top:has(#sector[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#actionsMenu .row{margin:0}
+#actionsMenu details{margin:0}
+#actionsMenu details summary{font-size:14px}
+#actionsMenu details p{font-size:14px}
+#picker .row:last-child{flex-wrap:wrap}
+#otherDict button{margin-right:8px}

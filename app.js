@@ -1,10 +1,11 @@
+import {study,scope} from './academics.js'
 import {mountNetwork} from './network.js'
 import {mountStorage} from "./storage.js"
 import {initPersonal,queueFit,focusField} from './personal.js'
 import {mount,answerAI,vote,modelBusy} from "./models.js"
 import {chat} from './chat.js'
 import {register} from './publish.js'
-async function refreshTerms(){return '使用內建詞庫及本機個人學習。'}
+
 import {safety} from './safety.js'
 import {zipSync,unzipSync,strToU8,strFromU8} from './vendor.js'
 import {publish,headings,sections} from './publish.js'
@@ -27,12 +28,12 @@ const profiles={
 const hints=[
 '種苗 土壤 灌溉 漁獲 輪作','礦床 礦石 地層 採掘','良率 製程 晶圓 公差 產線','負載 電網 變電站 電壓','污水 放流水 水質 廢棄物','放樣 鋼筋 混凝土 都市計畫 容積率','庫存 通路 進貨 毛利','提單 航運 倉儲 配送','旅宿 餐飲 訂房 食安','分鏡 剪輯 混音 景別','資料庫 演算法 API 頻寬','資產 負債 保費 利率','地籍 租賃 權狀 建物','設計 結構 研究 實驗','派遣 物流 行程 維護','公聽會 預算 行政處分','課程 評量 教學 學分','病歷 護理 社工 個案','走位 舞監 燈位 台口 景片 場面調度 Cue DMX','維修 保養 服務']
 const lists=[[30,49,51,52,76,107,133],[36,71,121],[44,55,57,69,78],[41,91,86],[114,139],[72,62,11,120],[110,20],[124,87,31],[92,110],[56,50,42],[74,128,29],[20,90],[120,11],[34,43,37,48,19,9],[0,110],[135,84],[32,33,85],[73,61,34,96],[42,50,140,56],[0,55]]
-const [industry,fields,terms]=await Promise.all(['industry','sources','terms'].map(x=>fetch('./'+x+'.json').then(r=>r.json())))
-const misc={'戲劇與西洋戲劇':'伊菲革涅亞 奧利斯 歐里庇得斯 易卜生 契訶夫 皮藍德婁 荒謬劇 寫實主義 戲劇衝突 潛台詞','舞台設計與燈光':'鏡框式舞台 台口 視線 走位 吊桿 單點透視 燈位圖 色溫 調光 追蹤燈 Follow Spot DMX Cue','都市計畫':'都市更新 土地使用分區 建蔽率 容積率 都市設計 土地重劃','法律與公共政策':'行政處分 正當程序 比例原則 契約 當事人','語言與文學':'修辭 敘事觀點 意象 文本分析 互文性','社會工作':'個案管理 社會支持 督導 家系圖','餐飲旅宿':'前場 後場 訂房率 房務 餐飲成本','不分領域':''}
-const fieldName={...Object.fromEntries(fields.map(([n,k])=>[n,k])),...Object.fromEntries(Object.keys(misc).map(k=>[k,k]))}
+const [industry,fields,terms,academic]=await Promise.all(['industry','sources','terms','academic'].map(x=>fetch('./'+x+'.json').then(r=>r.json())))
+const misc={'戲劇與西洋戲劇':'伊菲革涅亞 奧利斯 歐里庇得斯 易卜生 契訶夫 皮藍德婁 荒謬劇 寫實主義 戲劇衝突 潛台詞','舞台設計與燈光':'鏡框式舞台 台口 視線 走位 吊桿 單點透視 燈位圖 色溫 調光 追蹤燈 Follow Spot DMX Cue','都市計畫':'都市更新 土地使用分區 建蔽率 容積率 都市設計 土地重劃','法律與公共政策':'行政處分 正當程序 比例原則 契約 當事人','語言與文學':'修辭 敘事觀點 意象 文本分析 互文性','社會工作':'個案管理 社會支持 督導 家系圖','餐飲旅宿':'前場 後場 訂房率 房務 餐飲成本','不分領域':'課程 作業 期中考 期末考 上課筆記 報告 分組討論 繳交期限 會議 決議 分工 待辦事項'}
+const fieldName={...Object.fromEntries(Object.entries(academic.labels).map(([k,v])=>["m"+k,v])),...Object.fromEntries(fields.map(([n,k])=>[n,k])),...Object.fromEntries(Object.keys(misc).map(k=>[k,k]))}
 function opts(el,pairs,v){el.replaceChildren(...pairs.map(([k,label])=>new Option(label,k)));if(v!=null&&[...el.options].some(o=>o.value===String(v)))el.value=v}
 const roles=Object.keys(profiles), general='不分領域'
-const courses=[general,'戲劇與西洋戲劇','舞台設計與燈光','語言與文學','都市計畫','34','43','50','37','74','19','90','法律與公共政策']
+const courses=[general]
 const labels={[general]:'一般／通識','戲劇與西洋戲劇':'戲劇與劇本','舞台設計與燈光':'舞台與燈光','74':'資訊科學'}
 const areas={S:['戲劇與西洋戲劇','舞台設計與燈光'],P:['法律與公共政策'],F:['都市計畫'],R:['社會工作'],I:['餐飲旅宿'],J:['語言與文學']}
 const student=()=>['學生','大學生'].includes($('role').value)
@@ -47,8 +48,8 @@ function sectors(v){
 function preview(){$('outline').textContent=headings($('template').value).join('　·　')}
 function select(v){
  const f=$('field').value
- let extra=({'戲劇與西洋戲劇':['戲劇文本','排練筆記'],'舞台設計與燈光':['舞台與燈光','設計評圖','排練筆記'],'都市計畫':['設計評圖','田野觀察'],'法律與公共政策':['法規研討'],'34':['實驗紀錄'],'19':['實驗紀錄'],'43':['實驗紀錄']})[f]||[]
- let choices=student()?[...extra,'大學講義','考前複習','小組討論']:profiles[$('role').value]
+ let extra=({'m02152':['戲劇文本','排練筆記','舞台與燈光'],'m07313':['設計評圖','田野觀察'],'m04211':['法規研討'],'m04212':['法規研討'],'戲劇與西洋戲劇':['戲劇文本','排練筆記'],'舞台設計與燈光':['舞台與燈光','設計評圖','排練筆記'],'都市計畫':['設計評圖','田野觀察'],'法律與公共政策':['法規研討'],'34':['實驗紀錄'],'19':['實驗紀錄'],'43':['實驗紀錄']})[f]||[]
+ let choices=student()?['大學講義','考前複習','小組討論',...extra,...(/^m0[567]/.test(f)?['實驗紀錄']:[])]:profiles[$('role').value]
  choices=[...choices,...templates.map(x=>x.key)];if(v&&!choices.includes(v))choices=[...choices,v]
  opts($('template'),choices.map(k=>[k,k==='大學講義'?'課堂講義':k]),v);preview()
 }
@@ -68,7 +69,7 @@ for(let item of templates)register(item.key,item.names)
 select()
 const tw=OpenCC.Converter({from:'cn',to:'tw'})
 const controls=['title','role','industry','field','template','lang']
-function read(){for(let k of controls)s[k]=$(k).value;focusField(s.field);s.templateSections=s.template.startsWith('自訂 · ')?headings(s.template):null;s.draft=$('note').value}
+function read(){for(let k of controls)s[k]=$(k).value;focusField(scope(s));s.templateSections=s.template.startsWith('自訂 · ')?headings(s.template):null;s.draft=$('note').value}
 function invalidate(){$('downloads').replaceChildren()}
 
 async function recover(header,pcm,start){
@@ -83,20 +84,35 @@ async function recover(header,pcm,start){
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r)}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
-function empty(){return {id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){$('play').pause();noteTime=null;s=a;focusField(s.field);s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();render();if(s.parts)await replay()}
+function empty(){return {course:s?.course||'',campus:s?.campus||'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:$('field').value,template:$('template').value,lang:$('lang').value}}
+async function load(a){$('play').pause();noteTime=null;s=a;for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
-function event(kind,text='',img='',t=at(),extra={}){let row={id:id(),t,kind,text,img,...extra};s.events.push(row);save();if(kind==="手記"||kind==="重點")queueFit(s);render();return row}
+function event(kind,text='',img='',t=at(),extra={}){let row={id:id(),t,kind,text,img,...extra};s.events.push(row);school.capture(row);if(kind==="手記"||kind==="重點")row.hits=match(text);save();if(kind==="手記"||kind==="重點")queueFit(s);render();return row}
 const ordered=()=>[...s.events].sort((a,b)=>(a.t??-1)-(b.t??-1))
-let added=new Map()
-const words=()=>[...new Set([...(s.custom||'').split(/[,、，\n]/),...(added.get(s.field)||[]),...(misc[s.field]||'').split(' '),...(student()?[]:hints[s.industry.charCodeAt(0)-65].split(' ')),...(terms[s.field]||[]).map(x=>x[0])].map(t=>t.trim()).filter(t=>t.length>1))]
-function match(t){
- let low=t.toLowerCase()
- return words().filter(w=>low.includes(w.toLowerCase())).sort((a,b)=>b.length-a.length)
+const school=study({data:{...academic,industry},terms,fields,fieldName,short,student,get,put,modal,doc:()=>s,blocked:()=>busy()||modelBusy(),tw,
+ privateSite:false,official:null,
+ original:d=>[...(d.custom||'').split(/[,、，\n]/),...(misc[d.field]||'').split(' '),...(student()?[]:hints[d.industry.charCodeAt(0)-65].split(' '))].map(t=>t.trim()).filter(Boolean),
+ corrections:d=>rules.filter(r=>r.field===scope(d)).map(r=>r.to),
+ selectField:d=>{
+  Object.assign(s,d);fieldsFor(d.field);select();read();queueFit(s);school.activate();save();render()
+ },
+ update:(changed=true)=>{
+  if(!s)return
+  const vocab=school.words()
+  for(const e of s.events)e.hits=match(e.text,vocab)
+  if(changed)save()
+  render()
+ }
+})
+const refreshTerms=force=>school.fetchTerms(force)
+function match(t,vocab=school.words()){
+ const low=t.toLowerCase()
+ return vocab.filter(w=>low.includes(w.toLowerCase())).sort((a,b)=>b.length-a.length)
 }
-function learned(t){return rules.filter(r=>r.field===s.field&&t.includes(r.from)).sort((a,b)=>b.n-a.n)}
+
+function learned(t){return rules.filter(r=>r.field===scope(s)&&t.includes(r.from)).sort((a,b)=>b.n-a.n)}
 function priority(e){return e.star||e.kind==='重點'||/重要|記住|考試|作業|定義|因此|關鍵|結論|注意|必須|截止|remember|important/i.test(e.text)||e.hits?.length}
 function modal(title,html){clean();clean=()=>{};$('dh').textContent=title;$('dbody').innerHTML=html;$('dialog').showModal()}
 $('close').onclick=()=>$('dialog').close();$('dialog').onclose=()=>{if($('play').ontimeupdate){$('play').pause();$('play').ontimeupdate=null}clean();clean=()=>{}}
@@ -116,7 +132,7 @@ function render(){
  Array.from($('views').children).forEach((b,i)=>b.classList.toggle('active',view===i))
  let a=ordered(),pages=a.filter(e=>e.asset)
  $('cards').innerHTML=pages.map(e=>'<div class="asset" data-page="'+e.id+'">'+(e.img?'<img src="'+e.img+'"> ':'')+txt(e.label||e.kind)+'　'+txt(e.text.slice(0,45))+'</div>').join('')
- $('flow').textContent=s.role+' · '+short(s.field)+' · '+s.template+'\n'+pages.length+' 份頁面或影像，'+a.filter(e=>e.kind==='錄音初稿').length+' 段初稿，'+a.filter(e=>e.star).length+' 處標記'
+ $('flow').textContent=s.role+' · '+school.display(s)+' · '+s.template+'\n'+pages.length+' 份頁面或影像，'+a.filter(e=>e.kind==='錄音初稿').length+' 段初稿，'+a.filter(e=>e.star).length+' 處標記'
  if(view===2){$('feed').innerHTML=mapHTML(a);return}
  if(view===1){
   let block=(name,rows)=>'<h3>'+txt(name)+'</h3>'+ (rows.slice(0,15).map(e=>'<div class="item"><button data-play="'+e.id+'">'+clock(e.t)+'</button> '+txt(e.text.slice(0,460))+'</div>').join('')||'<p class="muted">不清楚</p>')
@@ -129,7 +145,15 @@ function render(){
  }
  $('feed').innerHTML=a.reverse().map(e=>'<div class="item '+(e.star?'star':'')+'" id="i'+e.id+'"><div class="row"><button data-play="'+e.id+'">'+clock(e.t)+'</button><span class="tag">'+txt(e.label||e.kind)+txt(e.ocr?' · '+e.ocr:'')+'</span><span class="grow"></span><button data-star="'+e.id+'">'+(e.star?'★':'☆')+'</button><button data-edit="'+e.id+'">編輯</button></div>'+ (e.img?'<img loading="lazy" src="'+e.img+'">':'')+txt(e.text)+(e.hits?.length?'<br><small>術語　'+txt(e.hits.slice(0,6).join('、'))+'</small>':'')+(e.kind==='錄音初稿'&&learned(e.text).length?'<br><small>學習建議　'+txt(learned(e.text).map(r=>r.from+' → '+r.to).join('、'))+'</small>':'')+'</div>').join('')||'<p class="muted">'+(view===3?'不清楚':view===1?'尚無可核對的重點。標記重要時刻或記下老師的原話。':'第一筆筆記、錄音片段或投影片會出現在這裡。')+'</p>'
 }
-for(let k of controls)$(k).onchange=()=>{if(k==='role')sectors();if(k==='role'||k==='industry'){fieldsFor();s.job=''}if(['role','industry','field'].includes(k))select();preview();read();if(k==="field")queueFit(s);s.events.forEach(e=>e.hits=match(e.text));save();render()}
+for(let k of controls)$(k).onchange=()=>{
+ const change=['role','industry','field'].includes(k)
+ if(k==='role')sectors()
+ if(k==='role'||k==='industry'){fieldsFor();s.job=''}
+ if(change){s.course='';s.campus='';select()}
+ preview();read()
+ if(change){queueFit(s);school.activate()}
+ save();render()
+}
 $('note').oninput=()=>{if(active)noteTime=$('note').value?(noteTime??at()):null;save()}
 $('views').onclick=e=>{if(e.target.tagName==='BUTTON'){view=[...$('views').children].indexOf(e.target);render()}}
 $('search').onclick=render;$('ask').onkeydown=e=>{if(e.key==='Enter')render()}
@@ -142,22 +166,16 @@ $('feed').onclick=e=>{
  modal('核對與修正','<textarea id="edit" rows="5"></textarea><div class="row"><button id="apply" class="primary">儲存修正</button><button id="undo">回到原稿</button><button id="forget">刪除這筆</button></div><hr><small>選填一組要記住的錯詞。僅在此領域推薦，絕不擅改原稿。</small><input id="wrong" placeholder="誤聽的詞"><input id="correct" placeholder="正確的詞"><button id="teach">確認學習</button><p id="feedback"></p>')
  $('edit').value=r.text
  $('undo').onclick=()=>$('edit').value=r.original??r.text
- $('apply').onclick=()=>{r.original??=r.text;r.text=$('edit').value;if(r.text.trim())r.unknown=false;r.hits=match(r.text);save();queueFit(s);render();$('dialog').close()}
+ $('apply').onclick=()=>{r.original??=r.text;r.text=$('edit').value;if(r.text.trim())r.unknown=false;school.capture(r);r.hits=match(r.text);save();queueFit(s);render();$('dialog').close()}
  $('forget').onclick=()=>{if(confirm('刪除這筆紀錄和附圖？')){s.events=s.events.filter(x=>x!==r);save();queueFit(s);render();$('dialog').close()}}
  $('teach').onclick=()=>{let from=$('wrong').value.trim(),to=$('correct').value.trim();if(!from||!to||from===to||!(r.original??r.text).includes(from))return $('feedback').textContent='請填入原稿中實際出現的錯詞與正確用字。'
- let v=rules.find(x=>x.field===s.field&&x.from===from&&x.to===to);if(v)v.n++;else rules.push({field:s.field,from,to,n:1});put('rules',rules);$('feedback').textContent='已學習，請確認修正稿再儲存。';$('edit').value=$('edit').value.replaceAll(from,to);render()}
+ let v=rules.find(x=>x.field===scope(s)&&x.from===from&&x.to===to);if(v)v.n++;else rules.push({field:scope(s),from,to,n:1});put('rules',rules);school.refresh();$('feedback').textContent='已學習，請確認修正稿再儲存。';$('edit').value=$('edit').value.replaceAll(from,to);render()}
 }
 $('cards').onclick=e=>{let b=e.target.closest('[data-page]');if(!b)return;let p=s.events.find(x=>x.id===b.dataset.page);$('page').textContent=p.label;event('教材定位',p.label,'',at(),{ref:p.id})}
 $('dictionary').onclick=()=>{
- modal('專業詞庫 · '+fieldName[s.field],'<label>細分行業<select id="job" style="width:100%"></select></label><p>自訂專名（逗號分隔）</p><textarea id="custom"></textarea><button id="use">更新詞庫</button><p id="learn"></p><input id="look" placeholder="搜尋中英對照"><div class="scroll" id="list"></div>')
- $('job').parentElement.hidden=student();opts($('job'),[['','不限'],...industry[s.industry].items.map(x=>[x,x])],s.job)
- $('custom').value=s.custom
- $('use').onclick=()=>{s.job=$('job').value;s.custom=$('custom').value;for(let r of s.events)r.hits=match(r.text);save();render();$('dialog').close()}
- let learnedList=()=>{$('learn').innerHTML=rules.map((x,i)=>x.field===s.field?'<button data-idx="'+i+'">'+txt(x.from+' → '+x.to)+' × '+x.n+'　移除</button>':'').join('')}
- learnedList();$('learn').onclick=e=>{if(e.target.dataset.idx!=null){rules.splice(+e.target.dataset.idx,1);put('rules',rules);learnedList();render()}}
- let dict=added.has(s.field)?added.get(s.field).map(x=>[x,'公開詞庫']):terms[s.field]||words().map(t=>[t,'自訂／行業提示'])
- $('look').oninput=()=>{$('list').innerHTML=dict.filter(x=>x.join(' ').toLowerCase().includes($('look').value.toLowerCase())).slice(0,350).map(x=>'<div>'+txt(x.join(' · '))+'</div>').join('')}
- $('look').oninput()
+ school.dictionary()
+ let learnedList=()=>{$('learn').innerHTML=rules.map((x,i)=>x.field===scope(s)?'<button data-idx="'+i+'">'+txt(x.from+' → '+x.to)+' × '+x.n+'　移除</button>':'').join('')}
+ learnedList();$('learn').onclick=e=>{if(e.target.dataset.idx!=null){rules.splice(+e.target.dataset.idx,1);put('rules',rules);learnedList();school.refresh()}}
 }
 function writeNote(star=false){let val=$('note').value.trim();if(!val&&!star)return;$('note').value='';event(star?'重點':'手記',val||'此刻已標記，請回聽原音。','',noteTime??at(),{star,hits:match(val)});say('已記下 '+clock(noteTime??at()));noteTime=null}
 $('add').onclick=()=>writeNote();$('flag').onclick=()=>writeNote(true)
@@ -391,7 +409,7 @@ $('history').onclick=guard(async()=>{
  if($('title').value!==s.title)await save()
  let a=(await Promise.all((await keys()).filter(k=>k.startsWith('s')&&k.length===37).map(get))).filter(x=>x&&(x.parts||x.events.length||x.title||x.draft))
  let folders=[...new Set([...(await get('folders')||[]),...a.map(x=>x.folder).filter(Boolean)])]
- modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入錄音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、筆記或逐字稿"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 劇本」、「新增筆記 下週交圖」或「查詢 舞台」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 台口"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
+ modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入錄音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、筆記或逐字稿"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
  $('openChat').onclick=async()=>{
   $('chat').hidden=false;$('libraryBody').hidden=true;$('dh').textContent='Echo 助理'
   clean=await chat({terms,docs:a.filter(x=>!x.trash),current:s,get,put,filename,clock,learn:()=>refreshTerms(true),
@@ -520,7 +538,10 @@ $('speakers').onclick=guard(async()=>{
  }catch(e){$('whoState').textContent=e.message}finally{w?.terminate();processing--}
 })
 window.addEventListener('unhandledrejection',e=>say('操作未完成 · '+String(e.reason?.message||e.reason)))
-await load(empty())
+await school.init()
+const first=school.last()
+if(first)fieldsFor(first.field)
+await load({...empty(),...first})
 $('title').oninput=()=>save()
 mountNetwork($('netMain'))
 $('cloud').setAttribute('aria-label','儲存與備份')
@@ -554,12 +575,14 @@ for(let [k,ext] of [['asMd','md'],['asText','txt'],['asSrt','srt']])$(k).onclick
 $('recommend').onclick=async()=>{
  const {classify}=await import('./learn.js')
  const examples=await get('training')||[]
- let r=await classify([s.title,...s.events.map(e=>e.text),$('note').value].join(' '),fieldName,[...(await get('webTraining')||[]),...examples])
- modal('推薦詞庫','<p>根據課名、教材及筆記選出三個可能領域。僅是建議，點選才會套用。</p><div id="choices"></div><p>選擇實際使用的國教院詞庫</p><select id="truth" style="width:100%"></select><p class="muted" id="trained"></p><div class="row"><button id="fit" class="primary">確認並學習</button><button id="backstep">撤銷最近一次</button><button id="clearlearn">清除學習</button></div><small>只在本機更新領域分類器的輸出層。保留最近 200 筆特徵和領域標籤，與錯詞修正分開管理。</small>')
+ const material=[s.title,...s.events.map(e=>e.text),$('note').value].join(' ')
+ let r=await classify(material,fieldName,[...(await get('webTraining')||[]),...examples])
+ modal('推薦詞庫','<p>根據課名、教材及筆記推薦科目與領域。僅是建議，點選才會套用。</p><div id="choices"></div><p>選擇實際使用的國教院詞庫</p><select id="truth" style="width:100%"></select><p class="muted" id="trained"></p><div class="row"><button id="fit" class="primary">確認並學習</button><button id="backstep">撤銷最近一次</button><button id="clearlearn">清除學習</button></div><small>只在本機更新領域分類器的輸出層。保留最近 200 筆特徵和領域標籤，與錯詞修正分開管理。</small>')
  opts($('truth'),fields.map(([n,name])=>[n,name]),s.field)
  function count(){$('trained').textContent='本機訓練樣本 '+examples.length+' 筆 · '+(r?'請檢查選擇的詞庫是否正確。':'不清楚，請先加入含中文專有名詞的筆記或教材。')}
  count()
  function apply(n){fieldsFor(n);$('field').onchange();$('dialog').close()}
+ for(const d of school.recommend(material)){let b=document.createElement('button');b.textContent=d.course;b.className='primary';b.onclick=()=>school.choose(d);$('choices').append(b)}
  if(r)for(let [n,name] of r.options){let b=document.createElement('button');b.textContent=name;b.onclick=()=>apply(n);$('choices').append(b)}
  $('fit').disabled=!r
  $('fit').onclick=async()=>{let label=$('truth').value;examples.push({h:r.h,label});await put('training',examples.slice(-200));apply(label);say('已在本機學習，下一次推薦將套用修正。')}

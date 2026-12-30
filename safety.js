@@ -8,7 +8,7 @@ export function safety({put,get,keys,remove,ui,recover}){
    const meta={id:'bk-'+crypto.randomUUID(),title:s.title||s.template,at:Date.now(),size:0,type:r.mimeType}
    let i=0,chain=Promise.resolve()
    const start=s.length
-   const header={id:s.id,title:meta.title,role:s.role,industry:s.industry,field:s.field,template:s.template,folder:s.folder,lang:s.lang}
+   const header={id:s.id,title:meta.title,role:s.role,industry:s.industry,field:s.field,course:s.course,campus:s.campus,template:s.template,folder:s.folder,lang:s.lang}
    r.onstop=async()=>{
     await chain
     if(!meta.n||!meta.gap)return
