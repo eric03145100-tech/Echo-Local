@@ -103,7 +103,7 @@ export function settings(start){
   const v=select.value,single=v==='cloud',m=pool.find(x=>x.id===choices.value)
   builtIn.hidden=v!=='local';save.hidden=!builtIn.hidden
   if(!builtIn.hidden)updatePacks()
-  detail.textContent={mine:'',zero:'直接查筆記或用 E5 排序。聯網時，一般問題可逐次確認送出。',local:'不用帳號或 API 金鑰。首次下載請開聯網，之後可離線切換。問題與筆記留在裝置。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'查詢免費清單，依優先順序與評分嘗試，最多六個模型。'}[v]
+  detail.textContent={mine:'',zero:'直接查筆記或用 E5 排序。聯網時，一般問題可逐次確認送出。',local:'不用帳號或 API 金鑰。首次下載請開聯網，之後可離線切換。問題與筆記留在裝置。四款模型都能在「紀錄」建議標籤。4B 較占記憶體，請先存檔並關閉多餘分頁。手機建議先試 0.8B 或 2B。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'查詢免費清單，依優先順序與評分嘗試，最多六個模型。'}[v]
   mine.hidden=v!=='mine'||!networkOn()
   if(!mine.hidden)chooseAccount??=connectPanel(mine,()=>{
    if(mode==='mine'){mode='zero';refresh()}
@@ -174,7 +174,17 @@ function consent(list,prompt,general){
   add('button',d,'同意並送出').onclick=()=>{resolve(t.value.trim());d.close()}
  })
 }
-async function local(prompt,general){
+export async function suggestLabel(text){
+ if(alive)throw Error('請等待上一個問題完成。')
+ if(!usingOpen()){settings('local');throw Error('請選用一個已下載的開源模型，再按「產生建議」。')}
+ alive=true
+ try{
+  const result=await local(text,false,true)
+  if(result.log?.length)throw Error(result.log[0])
+  return result.classification||''
+ }finally{alive=null}
+}
+async function local(prompt,general,classify=false){
  const m=pack
  if(!m)return {log:['請先選擇內建開源模型。']}
  const task=async lock=>{
@@ -196,7 +206,7 @@ async function local(prompt,general){
    const file=await modelFile(m)
    if(!file)return {log:['未找到可驗證的模型。請至「內建開源模型」移除舊檔後重新下載。']}
    signal.throwIfAborted()
-   const result=await generate(m,file,prompt,general,signal,text=>status.textContent=text)
+   const result=await generate(m,file,prompt,general,signal,text=>status.textContent=text,classify)
    if(signal.aborted)return {log:['已停止生成。']}
    if(result.answer&&globalThis.OpenCC)result.answer=OpenCC.Converter({from:'cn',to:'tw'})(result.answer)
    return result

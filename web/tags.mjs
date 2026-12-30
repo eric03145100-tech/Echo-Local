@@ -1,3 +1,7 @@
+async function classifyNote(text){
+ const {suggestLabel}=await import('./models.js')
+ return suggestLabel(text)
+}
 // These are note labels, independent of the folder and of the speech vocabulary.
 const fold=s=>s.normalize('NFKC').trim().toLowerCase().replaceAll('臺','台')
 const general='不分領域'
@@ -108,9 +112,97 @@ export function mountTags({anchor,doc,school,student,active,save,say}){
   if(next.length===d.tags.length)return problem('已加入這個標籤。')
   d.tags=next;close();save();redraw()
  }
+ // In mountTags(), before redraw(). Reset with resetTagAdvice() on document change.
+ const advice=document.createElement('div')
+ advice.className='metaRow'
+ advice.innerHTML='<button type="button" id="suggestTag" aria-expanded="false" aria-controls="tagAdvice">AI 建議標籤</button><div id="tagAdvice" class="metaRow" hidden><label class="metaHint" for="tagSample">用這一句判斷（最多 120 字，不修改原文）</label><textarea rows="2" maxlength="120" id="tagSample"></textarea><button type="button" id="proposeTag">產生建議</button><button type="button" id="cancelTagAdvice">取消</button><small class="metaHint" role="status" aria-live="polite" id="tagAdviceStatus"></small><button type="button" class="primary" id="applySuggestedTag" hidden></button></div>'
+ form.after(advice)
+ const [openAdvice,editor]=advice.children
+ const [,sample,propose,cancelAdvice,report,applyAdvice]=editor.children
+ sample.style.fontSize='16px'
+ editor.style.width='100%'
+ let adviceVersion=0,adviceDoc,origin,originalText
+ const cleanSentence=s=>typeof s==='string'?s.replace(/\s+/gu,' ').trim():''
+ function informative(s){
+  const text=cleanSentence(s)
+  return /[\p{L}\p{N}]/u.test(text)&&!/^(?:此刻已標記[，,]?請回聽原音|請回聽這個時間點|請回聽原音|不清楚(?:[（(].*[）)])?|無法辨識(?:或無語音)?|無語音|已標記|重點)[。.!！…]*$/u.test(text)
+ }
+ function usableForTag(e){
+  return e&&['手記','逐字稿','錄音初稿','精轉','重點'].includes(e.kind)&&!e.unknown&&!e.speakerAuto&&!e.ai&&!e.asset&&!e.ocr&&informative(e.text)
+ }
+ function invalidateAdvice(){
+  ++adviceVersion
+  applyAdvice.hidden=true;applyAdvice.onclick=null
+  propose.disabled=!informative(sample.value)
+  report.textContent=''
+ }
+ function resetTagAdvice(){
+  editor.hidden=true;openAdvice.hidden=false;openAdvice.setAttribute('aria-expanded','false')
+  adviceDoc=origin=originalText=null;sample.value='';invalidateAdvice()
+ }
+ openAdvice.onclick=()=>{
+  if(active())return say('請先結束錄音，再產生建議。')
+  adviceDoc=doc()
+  const events=adviceDoc.events||[]
+  origin=null
+  for(let i=events.length-1;i>=0;i--)if(usableForTag(events[i])){origin=events[i];break}
+  if(!origin){resetTagAdvice();say('不清楚。請先加一筆手記或逐字稿，再試一次。');return}
+  originalText=origin.text
+  sample.value=Array.from(cleanSentence(originalText)).slice(0,120).join('')
+  invalidateAdvice()
+  editor.hidden=false;openAdvice.hidden=true;openAdvice.setAttribute('aria-expanded','true')
+  editor.scrollIntoView({block:'nearest'})
+ }
+ cancelAdvice.onclick=()=>{resetTagAdvice();openAdvice.focus()}
+ sample.oninput=invalidateAdvice
+ sample.onkeydown=e=>{if(e.key==='Escape')cancelAdvice.click()}
+ propose.onclick=async()=>{
+  if(active())return say('請先結束錄音，再產生建議。')
+  const sentence=cleanSentence(sample.value)
+  if(!informative(sentence)||Array.from(sentence).length>120)return
+  invalidateAdvice()
+  const version=adviceVersion,d=adviceDoc
+  function stillValid(){
+   if(version!==adviceVersion)return false
+   if(!d||d!==doc()||!d.events.includes(origin)||!usableForTag(origin)||origin.text!==originalText||sentence!==cleanSentence(sample.value)){
+    resetTagAdvice();return false
+   }
+   return true
+  }
+  if(!stillValid())return
+  propose.disabled=true;report.textContent='判斷中…'
+  try{
+   const label=await classifyNote(sentence)
+   if(!stillValid())return
+   if(!['課堂知識','作業待辦','會議決議'].includes(label)){
+    report.textContent='不清楚。請補充內容再試。';return
+   }
+   function canAdd(){
+    const tags=tagsOf(d.tags)
+    if(tags.some(t=>fold(t)===fold(label)))report.textContent='已有 #'+label+' 標籤。'
+    else if(tags.length>=20)report.textContent='每份筆記最多 20 個標籤。'
+    else return true
+    applyAdvice.hidden=true;return false
+   }
+   if(!canAdd())return
+   report.textContent='建議標籤'
+   applyAdvice.textContent='套用 #'+label
+   applyAdvice.hidden=false
+   applyAdvice.onclick=()=>{
+    if(!stillValid()||!canAdd())return
+    d.tags=tagsOf([...(d.tags||[]),label])
+    resetTagAdvice();redraw();save()
+   }
+  }catch(error){
+   if(stillValid())report.textContent=error?.message||'暫時無法判斷，請稍後再試。'
+  }finally{
+   if(version===adviceVersion)propose.disabled=false
+  }
+ }
+
  function redraw(){
   const d=doc()
-  if(d!==current){current=d;close()}
+  if(d!==current){current=d;close();resetTagAdvice()}
   line.replaceChildren();row.replaceChildren()
   const label=document.createElement('span');label.className='metaLabel'
   label.textContent=d.course||d.campus||d.field!==general?(d.subjectOrigin==='auto'?'自動分類 · ':'')+school.display(d):'未分類'
