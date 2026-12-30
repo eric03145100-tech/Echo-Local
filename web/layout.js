@@ -4,16 +4,27 @@ const rail=document.createElement('div'),body=document.createElement('div'),tabs
 rail.id='rail';body.id='panels';tabs.id='tabs';tabs.setAttribute('aria-label','錄音與整理')
 main.append(rail,body)
 rail.append(main.querySelector('header'),main.querySelector('.deck'),el('syncState'),el('status'))
-const names=['設定','手記','教材','音檔','紀錄','講義']
+const names=['首頁','筆記','教材','音檔','紀錄','講義']
 const panels=[setup,...columns.querySelectorAll('section')]
 const title=el('title').parentElement
 setup.append(title,main.querySelector('.top'),el('outline'))
-const aiBar=setup.insertBefore(document.createElement('div'),title)
+body.append(setup);title.id='titleRow'
+const subjectLine=document.createElement('div')
+subjectLine.id='courseLine'
+subjectLine.innerHTML='<button id="coursePick" aria-haspopup="dialog"><span>選擇科目或科系</span><small></small></button>'
+subjectLine.append(el('dictionary'))
+setup.insertBefore(subjectLine,title.nextSibling)
+const more=setup.appendChild(document.createElement('details'))
+more.id='actionsMenu';more.innerHTML='<summary>AI 模型、帳號與學習</summary>'
+const aiBar=more.appendChild(document.createElement('div'))
 aiBar.id='aiBar';aiBar.className='row'
 mount(aiBar.appendChild(document.createElement('button')))
 const accounts=aiBar.appendChild(document.createElement('button'))
 accounts.id='myAccounts';accounts.textContent='連結 AI 帳號';accounts.onclick=()=>settings('mine')
-panels[3].append(title.querySelector('#recommend'),title.querySelector('#dictionary'))
+el('recommend').hidden=true
+const alt=document.createElement('div');alt.id='otherDict'
+setup.insertBefore(alt,more)
+new MutationObserver(()=>{let on=subjectLine.hidden;alt.hidden=!on;(on?alt:subjectLine).append(el('dictionary'));el('recommend').hidden=!on;if(on)alt.append(el('recommend'))}).observe(subjectLine,{attributes:true,attributeFilter:['hidden']})
 title.style.marginBottom='12px'
 body.append(tabs,...panels);columns.remove()
 function pick(i){

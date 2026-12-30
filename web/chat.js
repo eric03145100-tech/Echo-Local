@@ -1,3 +1,4 @@
+import {scope} from './academics.js'
 import {quickAnswer,keywords,relevant} from './assistant.js'
 import {mountNetwork,networkOn} from './network.js'
 import {affinity} from './adapt.js'
@@ -65,7 +66,7 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
   let byId=new Map(list.map(r=>[r.id,r]))
   return index.search(clean,{boost:{text:3}}).slice(0,30).map(x=>{
    const row=byId.get(x.id)
-   return {row,score:x.score*(1+.18*affinity(row.e.text,personal(row.r.field)))}
+   return {row,score:x.score*(1+.18*affinity(row.e.text,personal(scope(row.r))))}
   }).filter(x=>relevant(q,x.row.text)).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.row)
  }
  function cite(row){return filename(row.r)+' ｜ '+clock(row.e.t)+'　'+row.e.text.slice(0,340)}
@@ -98,7 +99,7 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
      if(d.progress!=null){msg.textContent='模型下載中 '+d.progress+'%';return}
      clearTimeout(timer);if(d.error)no(Error(d.error));else ok(d.answer)
     }
-    model.onerror=stopped;model.postMessage({task,query:q,sources,weights:personal(current.field)})
+    model.onerror=stopped;model.postMessage({task,query:q,sources,weights:personal(scope(current))})
    })
    msg.textContent='E5 最相符原文\n'+answer+'\n\n來源\n'+sources
   }catch{model?.terminate();model=null;msg.textContent='模型未能完成，顯示可核對原文。\n'+sources}
@@ -144,9 +145,9 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
    if(cmd==='技能'||q==='/')return show([...base,...skills.map(x=>x.name)].map(x=>'/'+x).join('　'))
    if(cmd==='刪除技能'){let name=arg.replace(/^\//,'');if(!skills.some(x=>x.name===name))return show('找不到此自訂技能。');if(confirm('移除 /'+name+'？')){skills=skills.filter(x=>x.name!==name);await put('commands5',skills);show('已移除。')}return}
    if(['範本','新增模板'].includes(cmd)){
-    if(!arg){state={step:'prompt'};return show('描述你要的模板，例如「舞台評圖：設計構想、尺寸、老師要求、繳交期限」。')}
+    if(!arg){state={step:'prompt'};return show('描述你要的模板，例如「課堂筆記：本週重點、作業要求、繳交期限」。')}
     let {label,names}=trainPrompt(arg)
-    if(names.length<2){state={step:'prompt'};return show('請列出至少兩個章節，例如「排練：走位、台詞、下次排練」。')}
+    if(names.length<2){state={step:'prompt'};return show('請列出至少兩個章節，例如「會議：討論事項、決議、分工」。')}
     const key='自訂 · '+label
     if(!confirm('建立並套用「'+key+'」？\n'+names.join(' / ')))return
     await template(key,names);return show('已套用 '+key+'。到「講義」輸出，或用 /摘要 看結果。')
@@ -194,6 +195,6 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
  }
  window.addEventListener('echo-network',updateKind)
  updateKind()
- show('可以問我「老師說舞台要多寬？」或點 /待辦 找作業。上方切換到「一般問答」就能問其他問題。')
+ show('可以問我「這週的作業什麼時候交？」或點 /待辦 找作業。上方切換到「一般問答」就能問其他問題。')
  return ()=>{window.removeEventListener('echo-network',updateKind);stopped?.();model?.terminate()}
 }

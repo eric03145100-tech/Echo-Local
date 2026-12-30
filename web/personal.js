@@ -25,8 +25,8 @@ export async function initPersonal(io,busy){
   if(pending.size)schedule()
  }
  const box=document.createElement('details')
- box.innerHTML='<summary>自動學習 · <span id="trainState"></span></summary><p>儲存手記、修正文字或標星後，空閒時自動更新本機語言模型。用於同領域的檢索排序與本機 Qwen 選字。僅保留最近 32 份檔案的有限訓練權重。雲端模型本身不會被改寫。</p><label><input style="width:auto" type="checkbox"> 啟用個人學習</label> <button>清除個人權重並暫停</button>'
- document.getElementById('outline').after(box)
+ box.innerHTML='<summary>自動學習 · <span id="trainState"></span></summary><p>儲存手記、修正文字或標星後，空閒時自動更新本機語言模型。用於同科目的檢索排序與本機 Qwen 選字。僅保留最近 32 份檔案的有限訓練權重。雲端模型本身不會被改寫。</p><label><input style="width:auto" type="checkbox"> 啟用個人學習</label> <button>清除個人權重並暫停</button>'
+ document.getElementById('actionsMenu').append(box)
  const toggle=box.querySelector('input')
  toggle.checked=enabled
  toggle.onchange=()=>{
