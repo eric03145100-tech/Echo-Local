@@ -6,7 +6,9 @@
 
 ## 1.0.2｜M4A 匯入與回聽
 
-若看到舊版提示「無法讀取音訊，請試 WAV 或 MP3」，請先儲存，再用同一個瀏覽器[更新網頁版並開啟匯入檔案](https://eric03145100-tech.github.io/Echo-Local/update.html)。關閉其他 Echo 視窗，保留更新頁。請勿清除網站資料，以免遺失本機筆記。Windows 安裝版請先結束舊版 EchoLocal.exe（含主控台），再開啟 [Windows 1.0.2](https://github.com/eric03145100-tech/Echo-Local/releases/download/v1.0.2/EchoLocal-1.0.2-Windows.zip)。
+[網頁版](https://eric03145100-tech.github.io/Echo-Local/)使用固定網址，連線開啟時會自動檢查更新。尚未操作的首頁會自行載入新版。錄音、寫筆記或匯入檔案時，這一頁會繼續工作，下次開啟原網址即使用已下載的新版。離線時沿用上次成功下載的版本。
+
+如果是舊快取第一次升級，仍看到「無法讀取音訊，請試 WAV 或 MP3」，請先儲存並在連網時重新整理原網址一次。請勿清除網站資料，以免遺失本機筆記。Windows 安裝版請先結束舊版 EchoLocal.exe（含主控台），再開啟 [Windows 1.0.2](https://github.com/eric03145100-tech/Echo-Local/releases/download/v1.0.2/EchoLocal-1.0.2-Windows.zip)。
 
 按「匯入檔案」選擇 M4A。匯入時會顯示音軌讀取時間、儲存與回聽準備進度。短錄音會先嘗試裝置解碼，長錄音分段讀取、暫存與寫入。選檔後如果無法取得內容，請確認已從 iCloud、OneDrive 或 Google 雲端硬碟下載完整檔案。取消匯入或解碼失敗時會保留原筆記。回聽和產生逐字稿是分開的步驟。
 
@@ -39,7 +41,7 @@
 
 ## 1.0｜筆記、期限與同步
 
-版本自 9.8 重新命名為 1.0。保留原本的網頁資料庫、Android 套件名稱和 iOS 識別碼。安裝前請先備份。網頁更新後若仍是舊版，關閉全部 Echo 分頁再開啟。原生安裝檔的版本以發行頁為準。
+版本自 9.8 重新命名為 1.0。保留原本的網頁資料庫、Android 套件名稱和 iOS 識別碼。安裝前請先備份。原生安裝檔的版本以發行頁為準。
 
 ### 先整理這一篇
 
