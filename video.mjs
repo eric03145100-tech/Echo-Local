@@ -143,8 +143,8 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
   picking=doc()
   fileInput.click()
  }
- fileInput.onchange=async()=>{
-  const file=fileInput.files[0],dest=picking||doc(),start=version
+ async function importCaptions(file){
+  const dest=picking||doc(),start=version
   fileInput.value='';picking=null
   if(!file||!dest||dest!==doc()||busy()||choose.disabled)return
   const current=()=>start===version&&dest===doc()
@@ -155,10 +155,11 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
    const existing=new Set(dest.events.filter(e=>e.subtitle).map(cueKey))
    const rows=parseSubtitles(raw).filter(r=>!existing.has(cueKey(r)))
    if(!rows.length)return say('這份字幕已加入。')
-   await addCues(rows)
+   await addCues(rows,file.name)
    if(current())say('已加入 '+rows.length+' 段字幕，請在「紀錄」核對時間與文字。')
   }catch(e){if(current())say(e.message||'無法讀取字幕。')}
   finally{if(current())choose.disabled=false}
  }
- return {show,clear}
+ fileInput.onchange=()=>importCaptions(fileInput.files[0])
+ return {show,clear,importCaptions}
 }

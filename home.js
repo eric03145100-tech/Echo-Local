@@ -22,13 +22,16 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  const header=document.querySelector('header'),setup=$('titleRow').parentElement
  const history=$('history'),deck=$('rec').parentElement
  const station=document.createElement('div');station.id='station';header.after(station);station.append(deck.parentElement,$('syncState'),$('status'))
+ deck.parentElement.insertAdjacentHTML('afterend','<div id="nextStep" hidden><span id="nextName"></span><button type="button" id="nextDo" class="primary" aria-live="polite"></button></div>')
+ station.insertAdjacentHTML('beforeend','<div id="guideLine"><button type="button" id="guideButton" aria-haspopup="dialog">操作說明</button></div>')
+ $('guideLine').prepend($('status'))
  header.querySelector('.logo').insertAdjacentHTML('afterbegin',icon('音檔'))
  header.querySelector('strong').textContent='隨堂筆記 · 1.0'
  history.insertAdjacentHTML('afterbegin',icon('檔案'))
  $('new').title='新建錄音或筆記'
  $('cloud').title='儲存與備份'
  for(const b of $('tabs').children)b.insertAdjacentHTML('afterbegin',icon(b.textContent))
- deck.insertAdjacentHTML('beforeend','<button id="loadAudio">'+icon('匯入')+'匯入影音</button><button id="studyNow">'+icon('複習')+'複習</button>')
+ deck.insertAdjacentHTML('beforeend','<button id="loadAudio" title="匯入影片、錄音、字幕、教材或圖片">'+icon('匯入')+'匯入檔案</button><button id="studyNow">'+icon('複習')+'複習</button>')
  $('loadAudio').onclick=()=>{if(blocked())return say('請先等候目前操作完成。');$('audiofile').click()}
  $('title').placeholder='這堂課叫什麼？可稍後填寫'
  setup.insertAdjacentHTML('afterbegin','<div class="row studyTitle"><h2 class="grow" id="lessonHead">新筆記</h2><button type="button" id="textSync" aria-haspopup="dialog">雙向同步</button></div>')
@@ -72,7 +75,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
    }
    rows.append(b)
   }
-  if(!docs.length)rows.textContent='開始錄音或匯入影音後，就能在這裡接著聽。'
+  if(!docs.length)rows.textContent='可匯入影片、錄音、字幕、教材或圖片。'
  }
  let opening=false
  async function init(){

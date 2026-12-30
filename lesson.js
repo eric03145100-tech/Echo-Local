@@ -1,6 +1,6 @@
 // Preserve the original event as the unit of evidence. No outside image or draft is a classroom claim.
 const skip=new Set(['授權配圖','AI 草稿','未讀取','復原提示','教材定位','說話者分段'])
-export const usable=e=>typeof e.text==='string'&&e.text.trim()&&!e.unknown&&!e.speakerAuto&&!skip.has(e.kind)&&!e.ocr&&!/^(請回聽這個時間點。|此刻已標記，請回聽原音。|不清楚（)/.test(e.text)
+export const usable=e=>typeof e.text==='string'&&e.text.trim()&&!e.unknown&&!e.speakerAuto&&!skip.has(e.kind)&&!e.ocr&&!/^(請回聽這個時間點。|此刻已標記，請回聽原音。|不清楚，這頁沒有可讀文字。|不清楚（)/.test(e.text)
 export function steps(text){
  if(!text||/[？?]|順序不定|順序不限|並非|不一定|不是先|不用先|不需要先/.test(text))return []
  const t=text.trim()
@@ -51,4 +51,19 @@ export function figures(rows,title,source,kind){
   add('timeline','課堂時間線','依錄音時間取樣，完整內容見文末。',points.map(e=>({title:source(e),detail:e.text,source:e.label||e.kind})))
  }
  return out
+}
+
+// Show the actual next operation. Never offer a blank handout for untranscribed audio.
+export function lessonAction(doc,{made,building,pending,processing,active,loading}={}){
+ const rows=doc.events
+ if(active||(!doc.parts&&!rows.length&&!loading))return null
+ if(building)return {key:'wait',label:'生成中…'}
+ if(pending)return {key:'wait',label:'轉寫中 · '+pending+' 段'}
+ if(processing)return {key:'wait',label:'處理中…'}
+ if(made)return {key:'show',label:'查看講義'}
+ if(rows.some(usable))return {key:'generate',label:'生成講義'}
+ if(doc.parts)return {key:'transcribe',label:'執行轉寫'}
+ if(rows.some(e=>e.img&&e.kind!=='授權配圖'))return {key:'verify',label:'核對圖片文字'}
+ if(loading&&/\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i.test(loading))return {key:'caption',label:'匯入字幕'}
+ return {key:'note',label:'補上筆記'}
 }
