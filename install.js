@@ -1,7 +1,41 @@
 if('serviceWorker' in navigator && !['127.0.0.1','appassets.androidplatform.net'].includes(location.hostname)){
- navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
-  .then(()=>navigator.serviceWorker.ready)
-  .then(reg=>reg.active?.postMessage('prepare-models')).catch(()=>{document.getElementById('syncState').textContent='離線快取未完成。仍可使用本機檔案庫。'})
+ const sw=navigator.serviceWorker
+ let initial=sw.controller,started=false,switched=false
+ // Only an untouched start screen can follow a new controller automatically.
+ // Once work starts, keep this document until the user opens Echo again.
+ const markStarted=()=>{started=true}
+ for(const name of ['pointerdown','touchstart','keydown','beforeinput','input','change','paste','drop','click','play']){
+  window.addEventListener(name,markStarted,{capture:true,once:true,passive:true})
+ }
+ const prepare=worker=>worker?.postMessage('prepare-models')
+ sw.addEventListener('controllerchange',()=>{
+  const next=sw.controller
+  if(!next)return
+  const upgrade=initial&&initial!==next
+  initial=next
+  prepare(next)
+  if(!upgrade||switched||started||document.hidden||document.querySelector('dialog[open],#studio:not([hidden])'))return
+  if(document.getElementById('note')?.value||document.getElementById('title')?.value)return
+  switched=true
+  location.reload()
+ })
+ sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+  let lastCheck=0
+  function check(force=false){
+   if(document.hidden||navigator.onLine===false||reg.installing||!reg.active)return
+   if(!force&&Date.now()-lastCheck<5*60*1000)return
+   lastCheck=Date.now()
+   reg.update().catch(()=>{}) // Keep the last complete offline version.
+  }
+  check()
+  window.addEventListener('online',()=>check(true))
+  document.addEventListener('visibilitychange',()=>check())
+  window.addEventListener('pageshow',e=>{if(e.persisted)check(true)})
+  setInterval(()=>check(),30*60*1000)
+  return sw.ready
+ }).then(reg=>prepare(reg.active)).catch(()=>{
+  document.getElementById('syncState').textContent='離線快取未完成。仍可使用本機檔案庫。'
+ })
 }
 if(window.EchoFiles){
  let active=false
