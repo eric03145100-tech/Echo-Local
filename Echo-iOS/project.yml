@@ -17,8 +17,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Echo Local
-        CFBundleShortVersionString: "9.8"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "9"
         UIBackgroundModes: [audio]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
