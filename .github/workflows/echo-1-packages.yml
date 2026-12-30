@@ -1,8 +1,5 @@
 name: Echo 1.0 installation tests and release files
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/echo-1-packages.yml']
   workflow_dispatch:
     inputs:
       platform:
@@ -15,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: echo-local-1-installers
+  group: echo-local-1-installers-${{ inputs.platform }}
   cancel-in-progress: false
 
 jobs:
@@ -24,20 +21,15 @@ jobs:
       github.repository == 'eric03145100-tech/Echo-Local' &&
       github.event.repository.visibility == 'public' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.run_number == 1)
+      github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: Apple, host: macos-15 }
-          - { platform: Android, host: ubuntu-24.04 }
-          - { platform: Windows, host: windows-2025 }
-          - { platform: Mac-arm64, host: macos-15 }
-          - { platform: Mac-amd64, host: macos-15-intel }
+        platform: ${{ inputs.platform == 'all' && fromJSON('["Apple","Android","Windows","Mac-arm64","Mac-amd64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
     name: Install and test ${{ matrix.platform }}
-    runs-on: ${{ matrix.host }}
+    runs-on: ${{ fromJSON('{"Apple":"macos-15","Android":"ubuntu-24.04","Windows":"windows-2025","Mac-arm64":"macos-15","Mac-amd64":"macos-15-intel"}')[matrix.platform] }}
     timeout-minutes: 30
     env:
       TARGET: ${{ matrix.platform }}
@@ -49,12 +41,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
-        if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == matrix.platform
         with:
           persist-credentials: false
       - name: Confirm app source is identical to v1.0.0 and check missing files
         id: checks
-        if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == matrix.platform
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

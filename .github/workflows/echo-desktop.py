@@ -27,7 +27,7 @@ setlocal
 set "ECHO_INSTALL_SOURCE=%~dp0"
 set "ECHO_INSTALL_TEST="
 if /i "%~1"=="--test" set "ECHO_INSTALL_TEST=%~dp0InstallTest"
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $bin=Join-Path $env:LOCALAPPDATA 'Programs\Echo Local'; $links=[Environment]::GetFolderPath('Programs'); if($env:ECHO_INSTALL_TEST){ $bin=Join-Path $env:ECHO_INSTALL_TEST 'Echo Local'; $links=$env:ECHO_INSTALL_TEST }; [IO.Directory]::CreateDirectory($bin) | Out-Null; $exe=Join-Path $bin 'EchoLocal.exe'; Copy-Item -LiteralPath (Join-Path $env:ECHO_INSTALL_SOURCE 'EchoLocal.exe') -Destination $exe -Force; $w=New-Object -ComObject WScript.Shell; $lnk=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')); $lnk.TargetPath=$exe; $lnk.WorkingDirectory=$bin; $lnk.Description='Echo Local 1.0'; $lnk.Save(); if($w.CreateShortcut($lnk.FullName).TargetPath -ne $exe){ throw 'Invalid shortcut' }"
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $bin=Join-Path $env:LOCALAPPDATA 'Programs\Echo Local'; $links=[Environment]::GetFolderPath('Programs'); if($env:ECHO_INSTALL_TEST){ $bin=Join-Path $env:ECHO_INSTALL_TEST 'Echo Local'; $links=$env:ECHO_INSTALL_TEST }; [IO.Directory]::CreateDirectory($bin) | Out-Null; $exe=Join-Path $bin 'EchoLocal.exe'; Copy-Item -LiteralPath (Join-Path $env:ECHO_INSTALL_SOURCE 'EchoLocal.exe') -Destination $exe -Force; $w=New-Object -ComObject WScript.Shell; $lnk=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')); $lnk.TargetPath=$exe; $lnk.WorkingDirectory=$bin; $lnk.Description='Echo Local 1.0'; $lnk.Save(); $target=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')).TargetPath; if(-not [IO.File]::Exists($target)){ throw 'Shortcut destination does not exist' }; if((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash){ throw 'Incorrect shortcut target' }; if($env:ECHO_INSTALL_TEST){ [IO.File]::WriteAllText((Join-Path $links 'target.txt'), $target) }"
 if errorlevel 1 (
  echo Installation failed. Quit Echo Local before installing.
  if not defined ECHO_INSTALL_TEST pause
@@ -241,6 +241,10 @@ def windows(stage, tmp, archive):
     run('cmd.exe', '/D', '/C', 'Install.cmd', '--test', cwd=extracted)
     installed = extracted / 'InstallTest' / 'Echo Local' / WIN_EXE
     check((extracted / 'InstallTest' / 'Echo Local.lnk').is_file(), 'Missing shortcut')
+    # Shell links can expand an 8.3 path such as RUNNER~1. Compare file
+    # identity, not the two path strings. Also check the binary hash.
+    target = (extracted / 'InstallTest' / 'target.txt').read_text(encoding='utf-8-sig')
+    check(installed.samefile(target), 'The shortcut does not target the installed file')
     check(digest(exe) == digest(installed), 'Installed EXE differs')
     return installed
 
