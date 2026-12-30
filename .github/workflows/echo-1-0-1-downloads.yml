@@ -52,7 +52,7 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           for path in index.html app.js network.js codec/decoder.wasm; do
-            curl --retry-connrefused --retry 5 -fsS "http://127.0.0.1:48931/$path" | cmp - "web/$path"
+            curl --retry-connrefused --retry 5 -fsSL "http://127.0.0.1:48931/$path" | cmp - "web/$path"
           done
           printf '%s\n' '執行 EchoLocal，結束前請先儲存。Linux 版請在瀏覽器中錄音。' > linux/README.txt
           (cd linux && zip -q ../out/EchoLocal-1.0.1-Linux-x64.zip EchoLocal README.txt)
