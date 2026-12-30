@@ -590,6 +590,9 @@ private struct LectureReview: View {
                 Section {
                     ShareLink("匯出原音", item: lecture.url)
                     if !lecture.marks.isEmpty { ShareLink("匯出筆記", item: lecture.notes) }
+                    if let sync = URL(string: "https://eric03145100-tech.github.io/Echo-Local/?sync=open") {
+                        Link("匯出 TXT 後，開啟網頁版雙向同步", destination: sync)
+                    }
                     Button("檢查原音長度與靜音", action: audit)
                 }
             }
