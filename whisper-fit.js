@@ -109,3 +109,25 @@ export async function fitWhisper(model,Tensor,projection,{mode,samples,weights})
  for(const sample of samples.slice(1))await score(sample,grad)
  return {baseline,candidate:step(weights,grad),trained:samples.length-1}
 }
+
+// Compare actual free-running transcripts. Training loss alone misses decoding loops.
+const letters=t=>String(t||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'')
+export function repeated(t){
+ const s=letters(t)
+ return /(.)\1{6,}|(.{2,16}?)\2{4,}/u.test(s)
+}
+export function charErrors(reference,output){
+ const a=Array.from(letters(reference)),b=Array.from(letters(output))
+ let row=Array.from({length:b.length+1},(_,j)=>j)
+ for(let i=0;i<a.length;i++){
+  const next=[i+1]
+  for(let j=0;j<b.length;j++)next.push(Math.min(row[j]+Number(a[i]!==b[j]),row[j+1]+1,next[j]+1))
+  row=next
+ }
+ return {errors:row[b.length],length:a.length}
+}
+export function safeTranscript(truth,before,after){
+ if(!letters(after)||repeated(after))return false
+ const a=charErrors(truth,before),b=charErrors(truth,after)
+ return b.length>0&&b.errors<=a.errors&&b.errors<=.2*b.length
+}

@@ -1,5 +1,5 @@
 import {pipeline,env,Tensor} from './transformers.min.js'
-import {decoder,fitWhisper} from './whisper-fit.js'
+import {decoder,fitWhisper,repeated} from './whisper-fit.js'
 env.allowLocalModels=true
 env.allowRemoteModels=false
 env.useBrowserCache=false
@@ -50,6 +50,10 @@ self.onmessage=async e=>{
   if(mode==='fit'||mode==='evaluate')return postMessage(await fitWhisper(model,Tensor,projection,e.data))
   if(!pcm)return postMessage({ready:true,patched})
   const a=await model(pcm,{task:'transcribe',...(lang?{language:lang}:{}),max_new_tokens:220})
+  if(mode!=='check'&&repeated(a.text)){
+   if(weights)throw Error('個人模型出現重複輸出')
+   return postMessage({text:'',patched})
+  }
   postMessage({text:a.text.trim(),patched})
  }catch(e){postMessage({error:e.message||String(e)})}
 }

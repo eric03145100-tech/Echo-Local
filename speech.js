@@ -1,4 +1,4 @@
-import {validDelta,improved,sampleOK,language} from './whisper-fit.js'
+import {validDelta,improved,safeTranscript,sampleOK,language} from './whisper-fit.js'
 
 const storeKey='asrFit-v1'
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
@@ -19,7 +19,7 @@ export async function segment(get,d,e){
  if(pos<end||!sampleOK(pcm,e.text))return
  return {pcm,text:e.text,lang:d.lang,hash:await digest(pcm)}
 }
-export async function initSpeech({get,put,doc,busy,release,scope}){
+export async function initSpeech({get,put,doc,busy,release,scope,tw}){
  const key=d=>JSON.stringify([scope(d),d.lang||''])
  const enabled=()=>localStorage.echoSpeech!=='off'&&localStorage.echoPersonal!=='off'
  let list=[],timer,active,cancel,rev=0,chain=Promise.resolve(),notice=''
@@ -141,12 +141,24 @@ export async function initSpeech({get,put,doc,busy,release,scope}){
    const fresh=await check(p,true)
    if(stopped())return
    if(fresh.refs.length!==refs.length){reset(p,fresh.refs);return await save()}
-   p.queued=false
-   const better=improved(fit.baseline,test.baseline)
+   let better=improved(fit.baseline,test.baseline),reason=''
    if(better){
-    p.previous=p.weights||null;p.weights=fit.candidate;p.canUndo=true
+    const decode=weights=>invoke({mode:'check',pcm:hold.pcm,lang:hold.lang,weights})
+    const before=await decode(p.weights)
+    if(stopped())return
+    const after=await decode(fit.candidate)
+    if(stopped())return
+    better=safeTranscript(tw(hold.text),tw(before.text),tw(after.text))
+    if(!better)reason=' · 逐字稿未通過檢查'
+    const final=await check(p,true)
+    if(stopped())return
+    if(final.refs.length!==refs.length){reset(p,final.refs);return await save()}
    }
-   p.report=(better?'已套用':'保留原模型')+' · 訓練 '+fit.trained+' 段，驗證 1 段 · 損失 '+fit.baseline.loss.toFixed(4)+' → '+test.baseline.loss.toFixed(4)
+   p.queued=false
+   if(better){
+    p.checked=true;p.previous=p.weights||null;p.weights=fit.candidate;p.canUndo=true
+   }
+   p.report=(better?'已套用':'保留原模型')+' · 訓練 '+fit.trained+' 段，驗證 1 段 · 損失 '+fit.baseline.loss.toFixed(4)+' → '+test.baseline.loss.toFixed(4)+reason
    await save()
   }catch(err){
    if(!stopped()){
@@ -176,6 +188,7 @@ export async function initSpeech({get,put,doc,busy,release,scope}){
  })
  async function read(){
   list=(await get(storeKey)||[]).filter(p=>Array.isArray(p.refs)&&p.refs.length<=7&&(!p.weights||validDelta(p.weights))&&(!p.previous||validDelta(p.previous)))
+  for(const p of list)if(p.weights&&!p.checked)reset(p,p.refs)
  }
  await read()
  display()

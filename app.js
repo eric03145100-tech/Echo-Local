@@ -549,7 +549,7 @@ $('speakers').onclick=guard(async()=>{
 window.addEventListener('unhandledrejection',e=>say('操作未完成 · '+String(e.reason?.message||e.reason)))
 let voiceVersion=null
 const releaseVoice=()=>{worker?.terminate();worker=null;voiceVersion=null}
-const speech=await initSpeech({doc:()=>s,get,put,scope,busy:()=>busy()||modelBusy(),release:releaseVoice}).catch(()=>({focus(){},interrupt(){},review(){},current(){return null}}))
+const speech=await initSpeech({doc:()=>s,get,put,scope,tw,busy:()=>busy()||modelBusy(),release:releaseVoice}).catch(()=>({focus(){},interrupt(){},review(){},current(){return null}}))
 await school.init()
 const first=school.last()
 if(first)fieldsFor(first.field)
