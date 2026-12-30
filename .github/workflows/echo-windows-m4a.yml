@@ -1,0 +1,34 @@
+name: Windows M4A import and playback
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'eric03145100-tech/Echo-Local' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: tests
+      - name: Test the published Windows ZIP and online notebook in Edge and Chrome
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'EchoLocal-1.0.2-Windows.zip'
+          Invoke-WebRequest -Uri 'https://github.com/eric03145100-tech/Echo-Local/releases/download/v1.0.2/EchoLocal-1.0.2-Windows.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '7205abf7ed25cc05e3f0b4b02269bc88583d6ad82f2508af71287d27bfdb486a') { throw 'Invalid Windows archive' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+          if ($LASTEXITCODE) { throw 'Browser test dependency unavailable' }
+          $exe = Join-Path $env:RUNNER_TEMP 'Echo Local 1.0.2/EchoLocal.exe'
+          $server = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          try {
+            Start-Sleep -Seconds 2
+            if ($server.HasExited) { throw 'Server could not start' }
+            node tests/windows-m4a.cjs
+            if ($LASTEXITCODE) { throw 'M4A import or playback failed' }
+          } finally {
+            if (!$server.HasExited) { $server.Kill() }
+          }
