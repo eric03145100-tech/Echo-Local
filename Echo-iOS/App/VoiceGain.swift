@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-// Process the recorded mono track, never the microphone or the original file.
+// Process an independent mono copy, leaving the microphone and source file untouched.
 enum VoiceGain {
     static func copyURL(for source: URL) -> URL {
         source.appendingPathExtension("voice.wav")
@@ -28,7 +28,7 @@ enum VoiceGain {
         let input = try AVAudioFile(forReading: source, commonFormat: .pcmFormatFloat32, interleaved: false)
         let hz = input.processingFormat.sampleRate
         let frames = input.length
-        guard input.processingFormat.channelCount == 1, (8000...192000).contains(hz),
+        guard (1...2).contains(input.processingFormat.channelCount), (8000...192000).contains(hz),
               frames > 0, frames < 2_147_480_000 else { throw CocoaError(.fileReadCorruptFile) }
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 1,
@@ -40,15 +40,24 @@ enum VoiceGain {
         // 20 ms windows. Preserve the filter state through every block.
         let size = AVAudioFrameCount(hz / 50)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: size),
-              let channel = buffer.floatChannelData?[0] else { throw CocoaError(.fileReadCorruptFile) }
+              let channels = buffer.floatChannelData,
+              let mono = AVAudioPCMBuffer(pcmFormat: output.processingFormat, frameCapacity: size),
+              let channel = mono.floatChannelData?[0] else { throw CocoaError(.fileReadCorruptFile) }
         var dsp = Processor(rate: hz)
         var total: AVAudioFramePosition = 0
         while total < frames {
             try Task.checkCancellation()
             try input.read(into: buffer, frameCount: min(size, AVAudioFrameCount(frames - total)))
             guard buffer.frameLength > 0 else { throw CocoaError(.fileReadCorruptFile) }
-            dsp.apply(channel, count: Int(buffer.frameLength))
-            try output.write(from: buffer)
+            let count = Int(buffer.frameLength)
+            mono.frameLength = buffer.frameLength
+            if buffer.format.channelCount == 2 {
+                for i in 0..<count { channel[i] = (channels[0][i] + channels[1][i]) * 0.5 }
+            } else {
+                channel.update(from: channels[0], count: count)
+            }
+            dsp.apply(channel, count: count)
+            try output.write(from: mono)
             total += AVAudioFramePosition(buffer.frameLength)
         }
         return total

@@ -2,16 +2,17 @@ import AVFoundation
 import Foundation
 
 @main struct VoiceGainTests {
-    static func fixture(_ url: URL, aac: Bool = false) throws {
+    static func fixture(_ url: URL, aac: Bool = false, stereo: Bool = false) throws {
         let settings: [String: Any] = aac
-            ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1]
+            ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: stereo ? 2 : 1]
             : [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false]
         let file = try AVAudioFile(forWriting: url, settings: settings)
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44100 * 3 + 71)!
         buffer.frameLength = buffer.frameCapacity
-        let data = buffer.floatChannelData![0]
+        let data = buffer.floatChannelData![stereo ? 1 : 0]
         for i in 0..<Int(buffer.frameLength) {
+            if stereo { buffer.floatChannelData![0][i] = 0 }
             let amplitude: Float = i < 44100 ? 0.0003 : (i < 88200 ? 0.01 : 0.95)
             data[i] = amplitude * Float(sin(2 * Double.pi * 440 * Double(i) / 44100))
         }
@@ -63,6 +64,16 @@ import Foundation
         let wav = try AVAudioFile(forReading: result)
         let source = try AVAudioFile(forReading: recorded)
         precondition(wav.length == source.length)
+        let stereo = dir.appendingPathComponent("stereo.m4a")
+        try fixture(stereo, aac: true, stereo: true)
+        let monoCopy = try await VoiceGain.makeCopy(of: stereo)
+        let mono = try AVAudioFile(forReading: monoCopy)
+        precondition(mono.processingFormat.channelCount == 1)
+        let audio = AVAudioPCMBuffer(pcmFormat: mono.processingFormat, frameCapacity: 44100 * 2)!
+        try mono.read(into: audio)
+        let samples = audio.floatChannelData![0]
+        precondition((0..<Int(audio.frameLength)).contains { abs(samples[$0]) > 0.001 })
+        print("PASS: right-only stereo AAC contributes to mono copy")
         print("PASS: cancellation, original preserved, no overwrite, AAC to WAV", wav.length)
     }
 }

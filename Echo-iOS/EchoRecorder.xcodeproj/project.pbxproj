@@ -59,6 +59,7 @@
 			<array>
 				<string>000000000000000000000006</string>
 				<string>000000000000000000000019</string>
+				<string>00000000000000000000001B</string>
 				<string>000000000000000000000011</string>
 				<string>000000000000000000000013</string>
 				<string>000000000000000000000015</string>
@@ -155,6 +156,7 @@
 				<string>000000000000000000000014</string>
 				<string>000000000000000000000016</string>
 				<string>00000000000000000000001A</string>
+				<string>00000000000000000000001C</string>
 			</array>
 			<key>isa</key>
 			<string>PBXSourcesBuildPhase</string>
@@ -238,6 +240,10 @@
 			<dict>
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
+				<key>CURRENT_PROJECT_VERSION</key>
+				<string>10</string>
+				<key>MARKETING_VERSION</key>
+				<string>1.0.2</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Info.plist</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
@@ -260,6 +266,10 @@
 			<dict>
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
+				<key>CURRENT_PROJECT_VERSION</key>
+				<string>10</string>
+				<key>MARKETING_VERSION</key>
+				<string>1.0.2</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Info.plist</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
@@ -363,6 +373,24 @@
 		<dict>
 			<key>fileRef</key>
 			<string>000000000000000000000019</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>00000000000000000000001B</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>App/AudioImport.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>00000000000000000000001C</key>
+		<dict>
+			<key>fileRef</key>
+			<string>00000000000000000000001B</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>

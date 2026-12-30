@@ -1,10 +1,10 @@
-name: Echo 1.0 iOS build and simulator
+name: Echo 1.0.2 iOS build and simulator
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/echo-ios-check.yml']
+    paths: ['.github/workflows/echo-ios-check.yml', 'Echo-iOS/**']
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
         shell: bash
         working-directory: Echo-iOS
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           sparse-checkout: Echo-iOS
@@ -33,20 +33,20 @@ jobs:
           import plistlib, sys
           with open(sys.argv[1], 'rb') as stream:
               info=plistlib.load(stream)
-          assert info.get('CFBundleShortVersionString') in ('1.0','1.0.0'), 'Expected iOS 1.0'
-          assert str(info.get('CFBundleVersion')) == '9', 'Expected build number 9'
+          assert info.get('CFBundleShortVersionString') == '1.0.2', 'Expected iOS 1.0.2'
+          assert str(info.get('CFBundleVersion')) == '10', 'Expected build number 10'
           assert 'audio' in info.get('UIBackgroundModes',[]), 'Missing background audio mode'
           for k in ['NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription']:
               assert isinstance(info.get(k),str) and info[k].strip(), 'Missing '+k
-          print('Verified Echo 1.0 (9) metadata:',sys.argv[1])
+          print('Verified Echo 1.0.2 (10) metadata:',sys.argv[1])
           PY
           python3 "$RUNNER_TEMP/check-plist.py" Info.plist
-          xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
-            App/Assistant.swift Tests/AssistantTests.swift -o "$RUNNER_TEMP/assistant-tests"
-          "$RUNNER_TEMP/assistant-tests"
-          xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
-            App/VoiceGain.swift Tests/VoiceGainTests.swift -o "$RUNNER_TEMP/gain-tests"
-          "$RUNNER_TEMP/gain-tests"
+          bash Tests/InstallTests.sh
+          for name in Assistant AudioImport VoiceGain; do
+            xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
+              "App/$name.swift" "Tests/${name}Tests.swift" -o "$RUNNER_TEMP/$name-tests"
+            "$RUNNER_TEMP/$name-tests"
+          done
 
       - name: Build for physical iOS devices without signing
         run: |
@@ -68,41 +68,41 @@ jobs:
           shasum -a 256 Echo-unsigned.ipa
           echo "Unsigned device IPA verified. Requires Apple provisioning and signing before installation." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build, install and launch in iPhone Simulator
+      - name: Build, install and launch in iPhone and iPad simulators
         run: |
           set -euo pipefail
           project=(-project EchoRecorder.xcodeproj -scheme EchoRecorder)
           xcrun simctl list runtimes
           cat > "$RUNNER_TEMP/pick.py" <<'PY'
           import subprocess, json, sys, re
+          family = sys.argv[1]
           def listing(kind):
               return json.loads(subprocess.check_output(["xcrun","simctl","list",kind,"-j"]))[kind]
           choices = [r for r in listing("runtimes") if r.get("isAvailable") and r["name"].startswith("iOS ") and int(r["version"].split(".")[0])>=16]
           if not choices: sys.exit(1)
           runtime = min(choices, key=lambda r:tuple(int(i) for i in re.findall(r'\d+',r["version"])))
-          devices = [x for x in listing("devices").get(runtime["identifier"],[]) if x.get("isAvailable") and x["name"].startswith("iPhone")]
+          devices = [x for x in listing("devices").get(runtime["identifier"],[]) if x.get("isAvailable") and x["name"].startswith(family)]
           if devices:
               d = max(devices,key=lambda x:(x["name"]=="iPhone 16 Pro Max","Pro Max" in x["name"]))
               print(d["name"],runtime["name"],file=sys.stderr)
               print(d["udid"])
           else:
-              types = [x for x in runtime.get("supportedDeviceTypes",listing("devicetypes")) if x["name"].startswith("iPhone")]
+              types = [x for x in runtime.get("supportedDeviceTypes",listing("devicetypes")) if x["name"].startswith(family)]
               t=max(types,key=lambda x:(x["name"]=="iPhone 16 Pro Max","Pro Max" in x["name"]))
               print(t["name"],runtime["name"],file=sys.stderr)
               subprocess.run(["xcrun","simctl","create","Echo QA",t["identifier"],runtime["identifier"]],check=True)
           PY
-          if ! device=$(python3 "$RUNNER_TEMP/pick.py"); then
+          if ! device=$(python3 "$RUNNER_TEMP/pick.py" iPhone); then
             latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
             export DEVELOPER_DIR="$latest/Contents/Developer"
             xcodebuild -version
             xcrun simctl list runtimes
-            if ! device=$(python3 "$RUNNER_TEMP/pick.py"); then
+            if ! device=$(python3 "$RUNNER_TEMP/pick.py" iPhone); then
               xcodebuild -downloadPlatform iOS
-              device=$(python3 "$RUNNER_TEMP/pick.py")
+              device=$(python3 "$RUNNER_TEMP/pick.py" iPhone)
             fi
           fi
           [[ "$device" =~ ^[0-9A-Fa-f-]+$ ]]
-          xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcodebuild -quiet "${project[@]}" -configuration Debug \
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
@@ -110,27 +110,39 @@ jobs:
           app="$RUNNER_TEMP/simulator/Build/Products/Debug-iphonesimulator/EchoRecorder.app"
           python3 "$RUNNER_TEMP/check-plist.py" "$app/Info.plist"
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          xcrun simctl install "$device" "$app"
-          result=$(xcrun simctl launch "$device" "$bundle")
-          echo "$result"
-          pid=${result##* }
-          [[ "$pid" =~ ^[0-9]+$ ]]
-          sleep 8
-          kill -0 "$pid"
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/echo-start.png"
-          test -s "$RUNNER_TEMP/echo-start.png"
-          sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/echo-start.png"
-          shasum -a 256 "$RUNNER_TEMP/echo-start.png"
-          kill -0 "$pid"
-          echo "Echo launched on iPhone Simulator and remained running for 8 seconds. Speech recognition and physical device behavior were not tested." >> "$GITHUB_STEP_SUMMARY"
+          check_device() {
+            local family=$1 theme=$2
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl ui "$device" appearance "$theme"
+            xcrun simctl install "$device" "$app"
+            result=$(xcrun simctl launch "$device" "$bundle")
+            echo "$result"
+            pid=${result##* }
+            [[ "$pid" =~ ^[0-9]+$ ]]
+            sleep 8
+            kill -0 "$pid"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/echo-$family.png"
+            test -s "$RUNNER_TEMP/echo-$family.png"
+            sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/echo-$family.png"
+            shasum -a 256 "$RUNNER_TEMP/echo-$family.png"
+            kill -0 "$pid"
+            xcrun simctl shutdown "$device"
+          }
+          check_device iPhone light
+          device=$(python3 "$RUNNER_TEMP/pick.py" iPad)
+          [[ "$device" =~ ^[0-9A-Fa-f-]+$ ]]
+          check_device iPad dark
+          trap - EXIT
+          echo "Echo launched on iPhone and iPad simulators and stayed open for 8 seconds on each. Speech recognition and physical device behavior were not tested." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the unsigned app and simulator evidence for one day
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: Echo-iOS-unsigned-and-simulator
           path: |
             ${{ runner.temp }}/Echo-unsigned.ipa
-            ${{ runner.temp }}/echo-start.png
+            ${{ runner.temp }}/echo-iPhone.png
+            ${{ runner.temp }}/echo-iPad.png
           retention-days: 1
           if-no-files-found: error

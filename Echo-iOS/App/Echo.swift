@@ -3,6 +3,7 @@ import AVFoundation
 import Speech
 import UIKit
 import Combine
+import UniformTypeIdentifiers
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -20,8 +21,55 @@ import FoundationModels
     @Published var recordings: [Lecture] = []
     @Published var marks: [String] = []
     @Published var requesting = false
+    @Published private(set) var importProgress: Double?
+    private var importTask: Task<Void, Never>?
+    private var importID: UUID?
+
+    func importAudio(_ source: URL) {
+        guard recorder == nil, !requesting, importTask == nil else { return }
+        let id = UUID()
+        importID = id
+        importProgress = 0
+        warning = ""
+        importTask = Task { @MainActor in
+            defer { if importID == id { clearImport() } }
+            do {
+                let temp = try await AudioImport.stage(source) { [weak self] value in
+                    Task { @MainActor in
+                        guard let self, self.importID == id else { return }
+                        self.importProgress = max(self.importProgress ?? 0, value)
+                    }
+                }
+                defer { try? FileManager.default.removeItem(at: temp) }
+                try Task.checkCancellation()
+                _ = try AudioImport.install(temp, source: source, folder: folder)
+                refresh()
+                warning = "已匯入 " + source.lastPathComponent + "，點錄音即可回聽。"
+            } catch {
+                guard importID == id else { return }
+                if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
+                    warning = "空間不足，請清出儲存空間後重試。"
+                } else {
+                    warning = "無法讀取這份 M4A。請先在「檔案」下載完整檔案，確認能播放後再匯入。"
+                }
+            }
+        }
+    }
+    private func clearImport() {
+        importID = nil
+        importTask = nil
+        importProgress = nil
+    }
+    func cancelImport() {
+        guard let job = importTask else { return }
+        clearImport()
+        job.cancel()
+        warning = "已取消匯入，原始檔案和筆記都保留。"
+    }
+
     private var backgroundStart: (Date, TimeInterval)?
     func checkBackground(_ phase: ScenePhase) {
+        if phase == .background { cancelImport() }
         guard let rec = recorder, !paused else { backgroundStart = nil; return }
         if phase == .background {
             backgroundStart = (Date(), rec.currentTime)
@@ -46,10 +94,14 @@ import FoundationModels
                     var run = 0, longest = 0
                     while audio.framePosition < audio.length {
                         try audio.read(into: buf, frameCount: size)
-                        guard buf.frameLength > 0, let samples = buf.floatChannelData?[0] else { break }
+                        guard buf.frameLength > 0, let channels = buf.floatChannelData else { break }
                         var energy: Float = 0
-                        for i in 0..<Int(buf.frameLength) { energy += samples[i] * samples[i] }
-                        run = energy / Float(buf.frameLength) < 0.000001 ? run + 1 : 0
+                        for ch in 0..<Int(buf.format.channelCount) {
+                            let samples = channels[ch]
+                            for i in 0..<Int(buf.frameLength) { energy += samples[i] * samples[i] }
+                        }
+                        let count = Float(buf.frameLength) * Float(buf.format.channelCount)
+                        run = energy / count < 0.000001 ? run + 1 : 0
                         longest = max(longest, run)
                     }
                     return "音長 " + String(Int(Double(audio.length) / hz)) + " 秒，最長近靜音約 " + String(Double(longest) / 2) + " 秒。自然停頓也可能被計入。"
@@ -73,7 +125,7 @@ import FoundationModels
         }
     }
     func begin() {
-        guard !requesting, recorder == nil else { return }
+        guard !requesting, recorder == nil, importTask == nil else { return }
         requesting = true
         session.requestRecordPermission { [weak self] granted in
             Task { @MainActor in
@@ -156,6 +208,7 @@ struct RecorderView: View {
     @State private var query = ""
     @State private var review: Lecture?
     @State private var showCamera = false
+    @State private var chooseAudio = false
     @State private var confirm = false
     @State private var showAssistant = false
     @State private var deviceQuestions = false
@@ -223,10 +276,33 @@ struct RecorderView: View {
         }.scrollDismissesKeyboard(.interactively)
     }
 
+    @ViewBuilder private var importControl: some View {
+        if let value = c.importProgress {
+            VStack(alignment: .leading, spacing: 8) {
+                if value == 0 {
+                    ProgressView("正在從「檔案」讀取 M4A…")
+                } else if value < 1 {
+                    ProgressView(value: value) {
+                        Text("正在匯入 M4A　" + value.formatted(.percent.precision(.fractionLength(0))))
+                    }
+                } else {
+                    ProgressView("正在確認音軌…")
+                }
+                Button("取消匯入", action: c.cancelImport).buttonStyle(.borderless).frame(minHeight: 44)
+            }
+        } else {
+            Button { chooseAudio = true } label: {
+                Label("匯入 M4A", systemImage: "square.and.arrow.down")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.disabled(c.requesting)
+        }
+    }
+
     private var library: some View {
         let results = c.recordings.filter { $0.matches(keyword) }
         return List {
             Section {
+                importControl
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
                     TextField("搜尋筆記、分類、標籤或日期", text: $query)
@@ -236,8 +312,8 @@ struct RecorderView: View {
                         }.accessibilityLabel("清除搜尋").buttonStyle(.borderless)
                     }
                 }.frame(minHeight: 44)
-                if results.isEmpty {
-                    Text(keyword.isEmpty ? "錄完第一堂課，就能點筆記回聽。" : "找不到相符的錄音或筆記。")
+                if results.isEmpty && c.importProgress == nil {
+                    Text(keyword.isEmpty ? "錄音或匯入後，點選檔案即可回聽。" : "找不到相符的錄音或筆記。")
                         .foregroundColor(.secondary)
                 }
                 ForEach(results) { item in
@@ -254,7 +330,7 @@ struct RecorderView: View {
                             if let mark = item.filtered(keyword).first ?? item.marks.first {
                                 NoteRow(mark: mark).lineLimit(2)
                             } else {
-                                Text(item.url.lastPathComponent).font(.subheadline).foregroundColor(.secondary)
+                                Text(item.displayName).font(.subheadline).foregroundColor(.secondary)
                             }
                         }.padding(.vertical, 6)
                     }
@@ -293,10 +369,21 @@ struct RecorderView: View {
                 Button { query = ""; c.begin() } label: {
                     Label("開始錄音", systemImage: "mic.fill").font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                }.buttonStyle(.borderedProminent).disabled(c.requesting)
+                }.buttonStyle(.borderedProminent).disabled(c.requesting || c.importProgress != nil)
                     .padding(.horizontal).padding(.bottom, 6)
             }
         }.onAppear { c.refresh() }
+        .fileImporter(isPresented: $chooseAudio, allowedContentTypes: [.mpeg4Audio]) { result in
+            switch result {
+            case .success(let url):
+                query = ""
+                c.importAudio(url)
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled {
+                    c.warning = "無法開啟檔案，請確認檔案權限後重試。"
+                }
+            }
+        }
         .sheet(isPresented: $deviceQuestions) {
             DeviceQuestions(files: (c.recorder.map { [$0.url] } ?? []) + c.files)
         }
@@ -382,6 +469,10 @@ struct LectureMark {
 struct Lecture: Identifiable {
     let url: URL
     var id: URL { url }
+    var displayName: String {
+        let file = url.lastPathComponent
+        return file.range(of: "-匯入-").map { String(file[$0.upperBound...]) } ?? file
+    }
     let title: String
     let marks: [LectureMark]
     let labels: EchoLabels
@@ -474,7 +565,7 @@ private struct LectureReview: View {
                 hasCopy = FileManager.default.fileExists(atPath: gainURL.path)
             } catch {
                 hasCopy = FileManager.default.fileExists(atPath: gainURL.path)
-                errorText = "增益未完成，請確認單聲道音檔與可用空間。原音已保留。"
+                errorText = "增益未完成，請確認音檔與可用空間。原音已保留。"
             }
         }
     }
