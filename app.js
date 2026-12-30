@@ -1,7 +1,8 @@
+import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
 import {mountCommons} from './commons.js'
 import {home} from './home.js'
 import {mountReview} from './review.js'
-let desk
+let desk,noteMeta
 import {initSpeech} from './speech.js'
 import {study,scope} from './academics.js'
 import {mountNetwork} from './network.js'
@@ -92,8 +93,8 @@ async function recover(header,pcm,start){
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r).then(k=>{desk?.changed(r);return k})}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
-function empty(){return {course:s?.course||'',campus:s?.campus||'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){$('play').pause();noteTime=null;s=a;if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:$('template').value,lang:$('lang').value}}
+async function load(a){$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -104,7 +105,7 @@ const school=study({data:{...academic,industry},terms,fields,fieldName,short,stu
  original:d=>[...(d.custom||'').split(/[,、，\n]/),...(misc[d.field]||'').split(' '),...(student()?[]:hints[d.industry.charCodeAt(0)-65].split(' '))].map(t=>t.trim()).filter(Boolean),
  corrections:d=>rules.filter(r=>r.field===scope(d)).map(r=>r.to),
  selectField:d=>{
-  Object.assign(s,d);fieldsFor(d.field);select();read();queueFit(s);school.activate();save().then(()=>speech.focus());render()
+  Object.assign(s,d);fieldsFor(d.field);select(s.template);read();queueFit(s);school.activate();save().then(()=>speech.focus());render()
  },
  update:(changed=true)=>{
   if(!s)return
@@ -129,6 +130,7 @@ function mapHTML(rows){let groups=new Map()
  for(let e of rows){if(!e.text&&!e.img)continue;let k=e.star?'★ 親自標記':e.hits?.[0]||e.kind;let a=groups.get(k)||[];a.push(e);groups.set(k,a)}
  return '<h3>'+txt(s.title||s.template)+'</h3><div class="map">'+[...groups].map(([k,a])=>'<div><strong>'+txt(k)+'</strong><br>'+a.map(e=>'<button data-jump="'+e.id+'">'+clock(e.t)+' '+txt((e.text||e.kind).slice(0,28))+'</button>').join(' ')+'</div>').join('')+'</div>'}
 function render(){
+ noteMeta?.redraw()
  desk?.refresh()
  showCast()
  let freq=new Map()
@@ -158,7 +160,7 @@ for(let k of controls)$(k).onchange=()=>{
  const change=['role','industry','field'].includes(k)
  if(k==='role')sectors()
  if(k==='role'||k==='industry'){fieldsFor();s.job=''}
- if(change){s.course='';s.campus='';select()}
+ if(change){s.course='';s.campus='';s.subjectOrigin=k==='field'?'manual':'';select()}
  preview();read()
  if(change){queueFit(s);school.activate()}
  save().then(()=>{if(change||k==='lang')speech.focus()});render()
@@ -188,7 +190,7 @@ $('dictionary').onclick=()=>{
 }
 function writeNote(star=false){let val=$('note').value.trim();if(!val&&!star)return;$('note').value='';event(star?'重點':'手記',val||'此刻已標記，請回聽原音。','',noteTime??at(),{star,hits:match(val)});say('已記下 '+clock(noteTime??at()));noteTime=null}
 $('add').onclick=()=>writeNote();$('flag').onclick=()=>writeNote(true)
-function batchDone(){if(finish&&!busy()&&!queue.length){finish=false;if($('auto').checked)build(false);else say('整理完成，請檢查初稿。')}}
+function batchDone(){if(finish&&!busy()&&!queue.length){finish=false;noteMeta.finished();if($('auto').checked)build(false);else say('整理完成，請檢查初稿。')}}
 function updateEngine(){
  $('engine').textContent=$('engine').dataset.err||'裝置端初稿 · 待處理 '+pending+' 段 · 點選時間回聽。專名在初稿後標出，Windows 精轉另會加入提示詞。'
 }
@@ -445,9 +447,9 @@ const day=r=>{let d=new Date(r.created||r.updated);return [d.getFullYear(),Strin
 const filename=r=>r.title||r.template+' '+new Date(r.created||r.updated).toLocaleTimeString('zh-TW',{hour12:false})
 $('history').onclick=guard(async()=>{
  if($('title').value!==s.title)await save()
- let a=(await Promise.all((await keys()).filter(k=>k.startsWith('s')&&k.length===37).map(get))).filter(x=>x&&(x.parts||x.events.length||x.title||x.draft))
+ let a=(await Promise.all((await keys()).filter(k=>k.startsWith('s')&&k.length===37).map(get))).filter(x=>x&&(x.parts||x.events.length||x.title||x.draft||tagsOf(x.tags).length))
  let folders=[...new Set([...(await get('folders')||[]),...a.map(x=>x.folder).filter(Boolean)])]
- modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入錄音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、筆記或逐字稿"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
+ modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入錄音</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、科目、標籤或內容"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
  $('openChat').onclick=async()=>{
   $('chat').hidden=false;$('libraryBody').hidden=true;$('dh').textContent='Echo 助理'
   clean=await chat({terms,docs:a.filter(x=>!x.trash),current:s,get,put,filename,clock,learn:()=>refreshTerms(true),
@@ -482,9 +484,9 @@ $('history').onclick=guard(async()=>{
  function show(){
  let d='',q=$('findFile').value.toLowerCase(),f=$('byFolder').value
  $('allFiles').classList.toggle('primary',!trash);$('trashFiles').classList.toggle('primary',trash)
- $('shelf').innerHTML=a.filter(r=>!!r.trash===trash&&(!f||(r.folder||':none')===f)&&(!$('onDay').value||day(r)===$('onDay').value)&&(!$('byType').value||r.template===$('byType').value)&&(filename(r).toLowerCase().includes(q)||r.events.some(e=>e.text.toLowerCase().includes(q)))).sort((x,y)=>(y.created||y.updated)-(x.created||x.updated)).map(r=>{
+ $('shelf').innerHTML=a.filter(r=>!!r.trash===trash&&(!f||(r.folder||':none')===f)&&(!$('onDay').value||day(r)===$('onDay').value)&&(!$('byType').value||r.template===$('byType').value)&&(fileMatch(r,q,filename(r),fieldName))).sort((x,y)=>(y.created||y.updated)-(x.created||x.updated)).map(r=>{
  let h=d===day(r)?'':'<h3>'+day(r)+'</h3>';d=day(r)
- return h+'<div class="item"><button data-open="'+r.id+'">'+txt(filename(r))+'　'+clock(r.length)+'</button><small>'+txt(r.template)+' · '+r.events.length+' 筆</small><div class="row"><select aria-label="移至資料夾" data-move="'+r.id+'"></select><button data-rename="'+r.id+'">改名</button><button data-del="'+r.id+'">'+(trash?'還原':'移入垃圾桶')+'</button></div></div>'
+ return h+'<div class="item"><button data-open="'+r.id+'">'+txt(filename(r))+'　'+clock(r.length)+'</button><small>'+txt(r.template)+' · '+r.events.length+' 筆</small><div class="fileLabels">'+txt(fileLabels(r,fieldName))+'</div><div class="row"><select aria-label="移至資料夾" data-move="'+r.id+'"></select><button data-rename="'+r.id+'">改名</button><button data-del="'+r.id+'">'+(trash?'還原':'移入垃圾桶')+'</button></div></div>'
  }).join('')||'<p>沒有符合條件的檔案。</p>'
  for(let el of $('shelf').querySelectorAll('select'))opts(el,[['','未分類'],...choices()],a.find(r=>r.id===el.dataset.move).folder)
  }
@@ -495,7 +497,7 @@ $('history').onclick=guard(async()=>{
  $('restore').onchange=async e=>{try{await restore(new Uint8Array(await e.target.files[0].arrayBuffer()))}catch(err){alert(err.message)}}
  $('shelf').onclick=async e=>{
  let {open,del,rename}=e.target.dataset,k=open||del||rename;if(!k)return;let r=a.find(v=>v.id===k)
- if(open){if(r.trash)return alert('請先還原此檔案。');await load(r);$('dialog').close();say('已開啟 '+filename(r));window.echoPanel(r.parts?3:4)}
+ if(open){if(r.trash)return alert('請先還原此檔案。');await load(r);$('dialog').close();say('已開啟 '+filename(r));window.echoPanel(4)}
  else if(rename){let v=prompt('檔名',filename(r));if(v?.trim()){r.title=v.trim();await change(r)}}
  else if(r.trash||confirm('移入垃圾桶？可從垃圾桶還原。')){
   r.trash=!r.trash;await persist(r);await speech.focus();queueFit(r);if(k===s.id)await load(empty());show()
@@ -585,9 +587,8 @@ $('make').textContent='製作圖解講義'
 $('flow').insertAdjacentHTML('afterend','<p class="bookHint">依原文繪製圖解。若要指定步驟，可在一則手記寫下「提出問題 → 蒐集資料 → 分析結果」。配圖會附上出處。</p>')
 mountCommons({$,doc:()=>s,save:async()=>{if(!await save())throw Error('儲存失敗');render()},blocked:busy,say,anchor:$('flow').nextElementSibling})
 await school.init()
-const first=school.last()
-if(first)fieldsFor(first.field)
-await load({...empty(),...first})
+noteMeta=mountTags({anchor:$('count').parentElement,doc:()=>s,school,student,active:()=>active||!!pending,save,say})
+await load(empty())
 $('title').oninput=()=>save()
 mountNetwork($('netMain'))
 $('cloud').setAttribute('aria-label','儲存與備份')
@@ -613,6 +614,7 @@ for(let [k,ext] of [['asMd','md'],['asText','txt'],['asSrt','srt']])$(k).onclick
   result=rows.filter(e=>e.kind===(precise?'精轉':'錄音初稿')&&!e.unknown&&Number.isFinite(e.t)&&Number.isFinite(e.end)).map((e,i)=>(i+1)+'\n'+stamp(e.t)+' --> '+stamp(e.end)+'\n'+e.text.replace(/\n+/g,' ')).join('\n\n')
  }else{
   result=rows.map(e=>'['+clock(e.t)+'] '+e.kind+'　'+(e.task?(e.done?'[x] ':'[ ] '):'')+e.text).join('\n\n')
+  if(result&&tagsOf(s.tags).length)result=tagsOf(s.tags).map(t=>'#'+t.replace(/[<>]/g,'')).join('　')+'\n\n'+result
   if(ext==='md')result='# '+filename(s)+'\n\n'+sections(s.template,rows).map(([name,items])=>'## '+name+'\n'+(items.map(e=>'- '+clock(e.t)+' '+e.text).join('\n')||'不清楚')).join('\n\n')+'\n\n## 完整時間軸\n'+result
  }
  if(!result)return say('不清楚，尚無可匯出的對應內容。')

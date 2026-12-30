@@ -24,7 +24,7 @@ if(window.EchoFiles){
  },true)
 }
 
-if(window.EchoFiles||location.origin==='http://127.0.0.1:48931'){
+if(document.querySelector('#rec')&&(window.EchoFiles||location.origin==='http://127.0.0.1:48931')){
  const rec=document.querySelector('#rec'), button=document.createElement('button')
  rec.parentElement.after(button)
  button.style.cssText='margin:12px 0;width:100%;min-height:46px'

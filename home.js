@@ -14,6 +14,10 @@ const paths={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" class="lineIcon"><path d="'+paths[k]+'"/></svg>'
 export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock,say,render,event}){
+ $('fallbackLink')?.remove()
+ if(new URLSearchParams(location.search).get('models')==='open'){
+  import('./models.js').then(({settings})=>settings('local'))
+ }
  const header=document.querySelector('header'),setup=$('titleRow').parentElement
  const history=$('history'),deck=$('rec').parentElement
  const station=document.createElement('div');station.id='station';header.after(station);station.append(deck.parentElement,$('syncState'),$('status'))

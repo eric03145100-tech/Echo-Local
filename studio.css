@@ -448,3 +448,28 @@ button .lineIcon{margin-right:.4em}
 #downloads:has(a){margin:12px 0 0;gap:7px}
 #downloads a{color:#105e50;overflow-wrap:anywhere}
 #downloads a[target]{background:#144f45;color:white}
+
+#lessonMeta{display:grid;gap:8px;min-width:0;margin:10px 0 14px}
+#lessonMeta .metaRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+#lessonMeta button{font-size:.9rem;padding:6px 11px;min-height:38px;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+#lessonMeta .metaLabel{font-size:.92rem;overflow-wrap:anywhere;line-height:1.45;min-width:0}
+#lessonMeta .fileTag{color:#1c5954;background:#edf6f2;border-color:transparent;border-radius:24px}
+#lessonMeta #tagEntry{flex:1 1 9rem;min-width:0;width:100%;font-size:16px}
+#lessonMeta [hidden]{display:none!important}
+#lessonMeta .metaHint,#shelf .fileLabels{font-size:.88rem;line-height:1.55;overflow-wrap:anywhere;color:#46645f}
+@media(pointer:coarse){#lessonMeta button{min-height:44px}}
+
+.openItem{display:grid;gap:2px;border-top:1px solid #d6e0d9;padding:11px 0;min-width:0}
+.openItem.active strong{color:#126453}
+.openItem small,.openFoot,.openTools span{font-size:14px;color:#405e5b;line-height:1.5}
+.openTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.openTools span{flex:1 1 auto;font-variant-numeric:tabular-nums}
+.modelPanel .openItem button{min-height:44px;margin:3px 0 0;padding-inline:12px}
+.modelPanel progress{accent-color:#116858;max-width:100%;width:100%}
+.modelPanel .openNotice{margin:7px 0}
+.modelPanel .openFoot{display:block;margin:12px 0}
+.modelPanel .openItem.active .primary{background:#e0f3e9;color:#125246;border-color:#bcdacf}
+.modelPanel [role="alert"]:empty{margin:0}
+#fallbackLink{position:fixed;z-index:20;bottom:18px;right:12px;padding:12px;background:#fff;color:#164c43;border:1px solid #b7c9c5;border-radius:10px}
+#aiBar a{display:inline-flex;align-items:center;min-height:44px;color:#145e54}
+@media(max-width:410px) and (min-height:541px){#rail header button#history{padding-inline:4px}}

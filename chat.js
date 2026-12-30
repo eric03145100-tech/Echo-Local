@@ -3,7 +3,7 @@ import {quickAnswer,keywords,relevant} from './assistant.js'
 import {mountNetwork,networkOn} from './network.js'
 import {affinity} from './adapt.js'
 import {personal} from './personal.js'
-import {mount,answerAI,vote,useExtracts} from './models.js'
+import {mount,answerAI,vote,useExtracts,usingOpen} from './models.js'
 import MiniSearch from './minisearch.js'
 import {sections,register} from './publish.js'
 const $=k=>document.getElementById(k)
@@ -18,7 +18,7 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
   $('scope').hidden=general()
   $('engine5').hidden=general()||!useExtracts()
   $('privacy10').hidden=!general()
-  $('privacy10').textContent=networkOn()?'只問這一題，不附帶檔案。沒有即時搜尋。':'限本機操作說明、中英詞庫'
+  $('privacy10').textContent=usingOpen()?'裝置端生成，不讀取筆記':networkOn()?'只問這一題，不附帶檔案。沒有即時搜尋。':'限本機操作說明、中英詞庫'
   input.placeholder=general()?'輸入一般問題':'問筆記，或輸入 / 呼叫技能'
   chips()
  }
@@ -110,9 +110,10 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
   input.value='';btn.disabled=true;kind.disabled=true;$('mode6').disabled=true;show(q,true)
   try{
    if(general()){
-    const local=quickAnswer(q,terms)
+    const local=usingOpen()?'':quickAnswer(q,terms)
     if(local)return show(local)
-    if(!networkOn())return show('不清楚。要問一般知識，請開啟聯網後重新提問。若要找上課內容，請選「問筆記」。')
+    if(!networkOn()&&!usingOpen())return show('不清楚。點上方 AI 選擇內建開源模型，或切到「問筆記」查課堂內容。')
+    model?.terminate();model=null
     const status=show('正在準備一般問答…')
     const result=await answerAI('一般問答',q,'')
     status.textContent=[...(result.log||[]),result.answer?result.label+' · 一般問答\n'+result.answer:'不清楚。'].join('\n')
@@ -191,10 +192,11 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
  $('libBack').onclick=close
  kind.onchange=()=>{
   state=null;input.value='';updateKind()
-  show(general()?'一般問答不會讀取筆記或前文。開啟聯網可試用免費模型，送出前請核對問題和服務。':'我會依照選擇的檔案範圍找原文。查不到就回答「不清楚」。')
+  show(general()?'一般問答只看這一題。點上方 AI 就能選千問或 DeepSeek。':'我會依照選擇的檔案範圍找原文。查不到就回答「不清楚」。')
  }
  window.addEventListener('echo-network',updateKind)
+ window.addEventListener('echo-model',updateKind)
  updateKind()
- show('可以問我「這週的作業什麼時候交？」或點 /待辦 找作業。上方切換到「一般問答」就能問其他問題。')
- return ()=>{window.removeEventListener('echo-network',updateKind);stopped?.();model?.terminate()}
+ show('可以問我「這週的作業什麼時候交？」或點 /待辦 找作業。點上方 AI 可選千問或 DeepSeek。切換到「一般問答」就能問其他問題。')
+ return ()=>{window.removeEventListener('echo-network',updateKind);window.removeEventListener('echo-model',updateKind);stopped?.();model?.terminate()}
 }

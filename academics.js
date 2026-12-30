@@ -1,3 +1,4 @@
+import {createAdvisor} from './tags.mjs'
 import {networkOn,serviceFetch} from './network.js'
 const $=id=>document.getElementById(id)
 const clean=t=>String(t||'').normalize('NFKC').toLowerCase().replaceAll('臺','台').trim()
@@ -14,6 +15,7 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  const names=k=>[2,3,4,5].filter(i=>i<=k.length).map(i=>labels[k.slice(0,i)])
  const path=k=>[...new Set(names(k))].join(' › ')
  const targets=keys.filter(k=>k.length===5).flatMap(k=>courses(k).map(([course,items])=>({course,items,field:'m'+k})))
+ const advise=createAdvisor(targets,tw)
  const recentKey='echoChoices2',mineKey='echoCourses2'
  const personal=new Map(), network=new Map()
  let recent=[],mine=[],searchIndex,scheduled,loading,iteration=0,redraw=()=>{}
@@ -51,8 +53,12 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
   if(d.course&&!describe(d).preset){mine=unique(mine);put(mineKey,mine)}
   put(recentKey,recent)
  }
- function choose(d){
-  keep(d);$('dialog').close();selectField(subject(d))
+ function choose(d,origin='manual'){
+  if(origin!=='auto'){
+   keep(d)
+   if($('dialog').open)$('dialog').close()
+  }
+  selectField({...subject(d),subjectOrigin:origin})
  }
  function picker(){
   modal('選擇科目或科系','<div id="picker"><input id="findSubject" type="search" aria-label="搜尋科目或科系" placeholder="輸入科目、學校、系名或關鍵字" autocomplete="off"><div class="row" id="filterLine"><select id="fieldGroup" aria-label="篩選領域"></select><button id="freeCourse">＋ 新增科目</button></div><div id="suggest" class="results"></div><div class="row"><button id="allFields">一般／通識</button><button id="autoPick">推薦詞庫</button><a href="./sources.html" target="_blank" rel="noopener">資料來源</a></div></div>')
@@ -134,7 +140,7 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  }
  function paint(){
   const d=doc()
-  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'選擇科目或科系':short(d.field))
+  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'科目（錄完再選）':short(d.field))
   $('coursePick').lastElementChild.textContent=d.course?advanced(d):d.campus?short(d.field):''
   $('coursePick').title=display(d)
   $('subject').parentElement.hidden=student()
@@ -323,7 +329,7 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()})
   setInterval(()=>schedule(),3600000)
  }
- return {init,activate,paint,choose,dictionary,words,fetchTerms,capture,refresh,recommend,display,last:()=>recent.find(d=>d.field.startsWith('m')||d.field===general)}
+ return {init,activate,paint,choose,picker,advise,dictionary,words,fetchTerms,capture,refresh,recommend,display,last:()=>recent.find(d=>d.field.startsWith('m')||d.field===general)}
 }
 // Only use public title links. No article bodies, arbitrary URLs, user-supplied topics or executable markup.
 export async function crawl(topic,base,items,tw,cursor){

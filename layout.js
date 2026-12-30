@@ -11,7 +11,7 @@ setup.append(title,main.querySelector('.top'),el('outline'))
 body.append(setup);title.id='titleRow'
 const subjectLine=document.createElement('div')
 subjectLine.id='courseLine'
-subjectLine.innerHTML='<button id="coursePick" aria-haspopup="dialog"><span>選擇科目或科系</span><small></small></button>'
+subjectLine.innerHTML='<button id="coursePick" aria-haspopup="dialog"><span>科目（錄完再選）</span><small></small></button>'
 subjectLine.append(el('dictionary'))
 setup.insertBefore(subjectLine,title.nextSibling)
 const more=setup.appendChild(document.createElement('details'))
@@ -21,6 +21,10 @@ aiBar.id='aiBar';aiBar.className='row'
 mount(aiBar.appendChild(document.createElement('button')))
 const accounts=aiBar.appendChild(document.createElement('button'))
 accounts.id='myAccounts';accounts.textContent='連結 AI 帳號';accounts.onclick=()=>settings('mine')
+const simple=aiBar.appendChild(document.createElement('a'))
+simple.textContent='輕量版';simple.href='./lite.html'
+const downloads=aiBar.appendChild(document.createElement('a'))
+downloads.textContent='下載軟體 ↗';downloads.href='https://github.com/eric03145100-tech/Echo-Local/releases';downloads.rel='noopener noreferrer';downloads.target='_blank'
 el('recommend').hidden=true
 const alt=document.createElement('div');alt.id='otherDict'
 setup.insertBefore(alt,more)
