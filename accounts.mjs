@@ -44,7 +44,7 @@ async function accountRequest(provider, key, path, send, body) {
   } catch (error) {
     if (error?.name === 'AbortError') throw Error('已停止連線。')
     if (error?.name === 'TimeoutError') throw Error('服務逾時，請稍後再試。')
-    throw Error('無法連線。請確認已開啟聯網，且服務允許此裝置連線。')
+    throw Error('無法連線。請確認已開啟連網，且服務允許此裝置連線。')
   }
   if (!response?.ok || response.redirected) {
     const errors = {

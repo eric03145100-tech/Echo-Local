@@ -18,20 +18,15 @@ function saveFile(file,name,type){
   a.href=url;document.body.append(a);a.click();a.remove()
   setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
-const examples=[
-  {title:'舞台設計｜視線與遮蔽',text:'[00:01:12] 遮蔽的定義是讓觀眾從座位看不到側台或換景動作。\n[00:08:20] 例如從最左側觀眾席看，演員經過側幕時會露出半個肩膀。\n[00:15:36] 先在模型標出台口 → 拉出兩側觀眾視線 → 測試演員通道。\n[00:23:10] 期末報告請在下週四 23:59 前上傳 PDF。\n[00:24:15] 下次上課繳交手寫筆記。\n[00:28:19] 最後一排能看見樓上的掛鐘嗎？'},
-  {title:'劇場排練｜第二幕技排',text:'[00:03:16] 第二幕第三場，兩人從 SL 進場，在門口停兩拍。\n[00:06:35] LX 12 等演員放開對手的手再 GO，冷白光用四秒淡出。\n[00:09:08] 音效 SQ 07 接在閘門關上之後，先留半拍安靜。\n[00:11:19] 道具組把信封放回道具桌第二格。\n[00:13:25] 追光要跟到台口還是停在門口？待確認。\n[00:18:32] 明天下午三點集合，從兩人進場開始排練。\n[00:19:40] 燈光組明天 18:00 前繳交修正版燈圖。'}
-]
-const modes=['課堂筆記','劇場排練']
+const modes=['課堂筆記']
 const node=(tag,cls='',text='')=>{
   const el=document.createElement(tag); el.className=cls; el.textContent=text;return el
 }
 export function notesPanel(root,session=null,play=null,prefs={}){
   const standalone=!session
   root.className='ena'
-  root.innerHTML='<div class="en-head"><label>筆記標題<input data-n="title" maxlength="96" placeholder="課名或排練場次"></label><label>錄音日期 · 台北<input type="date" data-n="day" min="1970-01-01" max="9999-12-30"></label><label>整理方式<select data-n="mode"></select></label></div>'+
+  root.innerHTML='<div class="en-head"><label>筆記標題<input data-n="title" maxlength="96" placeholder="筆記名稱"></label><label>錄音日期 · 台北<input type="date" data-n="day" min="1970-01-01" max="9999-12-30"></label><label>整理方式<select data-n="mode"></select></label></div>'+
   '<p class="en-hint" data-n="origin"></p><div class="en-grid"><div data-n="source" class="en-side"><div class="en-row"><h2>逐字稿</h2><button data-n="clear" type="button">清空</button></div>'+
-  '<div class="en-row en-samples"><span>載入範例</span><button data-n="class">課堂</button><button data-n="stage">技排</button></div>'+
   '<textarea data-n="input" rows="13" aria-label="逐字稿" placeholder="每行一筆，可貼入 [00:02:15] 或 [135s] 開頭的原文。"></textarea>'+
   '<div class="en-row"><button data-n="file">開啟文字檔</button><input hidden type="file" data-n="picker" accept=".txt,.json"><button class="en-green" data-n="run">重新整理</button></div>'+
   '<p class="en-hint">可讀 UTF-8 TXT 或 Echo 備份內的 lesson.json。僅在此頁處理，關閉前請先匯出。</p></div>'+
@@ -113,7 +108,7 @@ export function notesPanel(root,session=null,play=null,prefs={}){
   action('toggle',()=>{chosen=chosen.size===rows.length?new Set():new Set(rows.map(e=>e.id));notes();changed()})
   function card(t){
     const div=node('div','en-card')
-    div.innerHTML='<div class="en-time"></div><blockquote></blockquote><p class="en-hint"></p><label>行事曆顯示名稱<input type="text" maxlength="96" placeholder="例如  舞台設計期末報告"></label>'+
+    div.innerHTML='<div class="en-time"></div><blockquote></blockquote><p class="en-hint"></p><label>行事曆顯示名稱<input type="text" maxlength="96" placeholder="例如  期末報告"></label>'+
       '<div class="en-date"><label>日期<input type="date" min="1970-01-01" max="9999-12-30"></label><label>台北時間<input type="time"></label><label class="en-check"><input type="checkbox">全天</label></div>'+
       '<label class="en-check"><input type="checkbox">我已核對，加入匯出清單</label>'
     div.querySelector('.en-time').textContent=t.ref
@@ -151,11 +146,10 @@ export function notesPanel(root,session=null,play=null,prefs={}){
     tasks.push(t);const el=card(t);$('candidates').append(el);el.querySelector('input').focus();counts()
   })
   function buildMail(){
-    const stage=$('mode').value===modes[1]
     const a=approved().map(t=>'• '+taskText(t))
-    $('subject').value=name()+(stage?'｜排練後續確認':'｜課堂事項確認')
-    $('body').value=[stage?'大家好，':'老師您好，','',stage?'這次排練後，想再和大家核對以下事項。':'我想核對一下這次課堂的繳交要求。','',
-      ...(a.length?a:['（請補上想確認的事項）']),'',stage?'如果分工或時間有變動，請再告訴我，謝謝大家。':'請問這樣理解正確嗎？謝謝老師！'].join('\n')
+    $('subject').value=name()+'｜課堂事項確認'
+    $('body').value=['老師您好，','','我想核對一下這次課堂的繳交要求。','',
+      ...(a.length?a:['（請補上想確認的事項）']),'','請問這樣理解正確嗎？謝謝老師！'].join('\n')
     mailDirty=mailStale=false;mailHint()
   }
   function mailHint(){
@@ -194,8 +188,8 @@ export function notesPanel(root,session=null,play=null,prefs={}){
   function resetTasks(){
     tasks=propose(rows,$('day').value);dates();changed()
   }
-  function origin(msg){$('origin').textContent=msg+'　匯入舊檔請核對實際錄音日。改日期會重算並取消先前確認。'}
-  function setRows(s,label,mode){
+  function origin(msg){$('origin').textContent=msg||'變更錄音日期後，需重新核對期限。'}
+  function setRows(s,label){
     if(!Array.isArray(s?.events))throw Error('請選擇 Echo 的 lesson.json。')
     const data=evidence(s.events)
     const list=[...modes]
@@ -204,7 +198,7 @@ export function notesPanel(root,session=null,play=null,prefs={}){
       custom=s.template;register(custom,s.templateSections);list.push(custom)
     }
     if(!custom){
-      if(['舞台與燈光','設計評圖','戲劇文本','考前複習','專案會議','小組討論','一般筆記'].includes(s.template)){
+      if(['設計評圖','考前複習','專案會議','小組討論','一般筆記'].includes(s.template)){
         custom=s.template;list.push(custom)
       }
     }
@@ -219,11 +213,12 @@ export function notesPanel(root,session=null,play=null,prefs={}){
       if(item?.type==='整理'&&typeof item.name==='string')addLayout('技能 · '+item.name,item.names)
     }
     $('mode').replaceChildren(...list.map(n=>new Option(n,n)))
-    $('mode').value=mode||custom||(s.template==='排練筆記'?modes[1]:modes[0])
+    $('mode').value=custom||modes[0]
+    $('mode').parentElement.hidden=list.length===1
     $('title').value=String(s.title||s.course||'').slice(0,96)
     $('day').value=taipeiDay(s.created)
     rows=data;chosen=new Set(rows.map(e=>e.id));mailDirty=dirty=false
-    origin(label+' · 可用 '+rows.length+' 筆，共 '+s.events.length+' 筆。')
+    origin('')
     switchTo(0);notes();resetTasks();buildMail()
     root.classList.remove('en-stale');root.querySelector('.en-work').inert=false;hint('')
   }
@@ -232,20 +227,11 @@ export function notesPanel(root,session=null,play=null,prefs={}){
   $('mode').onchange=()=>{notes();changed()}
   if(standalone){
     function permitted(){return !(dirty||mailDirty||tasks.some(t=>t.title||t.approved))||confirm('載入新內容會清除目前的核對與草稿，繼續嗎？')}
-    function sample(i){
-      const s=examples[i];$('input').value=s.text
-      setRows({title:s.title,created:Date.parse('2026-12-30T02:00:00Z'),events:pasted(s.text)},'虛構範例',modes[i])
-    }
-    for(const [i,key] of ['class','stage'].entries())action(key,()=>{if(permitted())sample(i)})
     action('clear',()=>{
       if(!permitted())return
       $('input').value='';setRows({events:[],created:Date.now()},'空白筆記');$('input').focus()
     })
     $('input').oninput=()=>{
-      if(!dirty&&examples.some(x=>x.title===$('title').value)&&!examples.some(x=>x.text===$('input').value)){
-        $('title').value=''
-        if($('day').value==='2026-12-30')$('day').value=''
-      }
       dirty=true;root.classList.add('en-stale')
       root.querySelector('.en-work').inert=true
       origin('文字已變更，請按「重新整理」後再匯出。')
@@ -254,7 +240,7 @@ export function notesPanel(root,session=null,play=null,prefs={}){
       if(!validDate($('day').value)){$('origin').textContent='請先填寫錄音日期，再按重新整理。';$('day').focus();return}
       if((mailDirty||tasks.some(t=>t.approved||t.title))&&!confirm('重新整理會清除已修改的期限與信件，確定要繼續？'))return
       const next=pasted($('input').value)
-      if(!next.length){$('origin').textContent='請貼上逐字稿或選擇範例。';return}
+      if(!next.length){$('origin').textContent='請貼上逐字稿。';return}
       rows=evidence(next);chosen=new Set(rows.map(e=>e.id));mailDirty=dirty=false
       root.classList.remove('en-stale');root.querySelector('.en-work').inert=false
       origin('文字輸入 · '+rows.length+' 筆。');switchTo(0);notes();resetTasks();buildMail();hint('')
@@ -272,7 +258,7 @@ export function notesPanel(root,session=null,play=null,prefs={}){
         if(isJson)hint('保留 Echo 原始編號。重新整理文字後會改依每行編號。')
       }catch(e){$('origin').textContent='讀取失敗。'+(e instanceof SyntaxError?'請確認 JSON 格式。':e.message)}
     }
-    sample(0)
+    setRows({events:[],created:Date.now()},'空白筆記')
   }else setRows(session,'本篇紀錄')
   return ()=>root.replaceChildren()
 }

@@ -10,8 +10,8 @@ export function mountStorage({button,modal,guard,bundle,restore,current,save,pri
  button.textContent='儲存與備份'
  button.onclick=guard(async()=>{
   await save()
-  modal('儲存與備份','<p>錄音、照片、筆記及逐字稿預設保存在這台裝置。清除網站資料、移除 App 或更換瀏覽器可能使資料遺失。</p><p id="diskState"></p><button id="protect">要求保留本機資料</button><hr><h3>備份目前檔案</h3><p>備份含原音、圖片與文字，不含模型金鑰。ZIP 未加密，請存放在私人資料夾。</p><select id="place" aria-label="備份位置"><option>本機檔案</option><option>Google Drive</option><option>Dropbox</option><option>其他檔案空間</option><option>WebDAV 託管空間</option></select><p id="guide"></p><div id="dav" hidden><input id="host8" type="url" placeholder="https://example.org/dav/echo/" aria-label="WebDAV 資料夾"><input id="user8" autocomplete="off" placeholder="帳號"><input type="password" id="pass8" autocomplete="off" placeholder="應用程式密碼"><input id="file8" placeholder="還原時填寫完整 ZIP 檔名"></div><div class="row"><button class="primary" id="export8">準備備份</button><button id="import8">還原副本</button><input type="file" id="pick8" accept=".zip,application/zip" hidden></div><p id="result8" role="status"></p><div id="ready8" class="row"></div>'+(privateSync?'<hr><button id="sync8">私人空間與雙向同步</button>':''))
-  const disk=get('diskState'),place=get('place'),msg=get('result8'),ready=get('ready8'),out=get('export8'),back=get('import8'),pick=get('pick8')
+  modal('儲存與備份','<p>錄音、照片、筆記及逐字稿預設保存在這台裝置。清除網站資料、移除 App 或更換瀏覽器可能使資料遺失。</p><p id="diskState"></p><button id="protect">要求保留本機資料</button><hr><h3>備份目前檔案</h3><p>備份含原音、圖片與文字，不含模型金鑰。ZIP 未加密，請存放在私人資料夾。</p><select id="place" aria-label="備份位置"><option>本機檔案</option><option>Google Drive</option><option>Dropbox</option><option>其他檔案空間</option><option>WebDAV 託管空間</option></select><p id="guide"></p><div id="dav" hidden><input id="host8" type="url" placeholder="https://example.org/dav/echo/" aria-label="WebDAV 資料夾"><input id="user8" autocomplete="off" placeholder="帳號"><input type="password" id="pass8" autocomplete="off" placeholder="應用程式密碼"><input id="file8" placeholder="還原時填寫完整 ZIP 檔名"></div><div class="row"><button class="primary" id="export8">準備備份</button><button id="import8">還原副本</button></div><p id="result8" role="status"></p><div id="ready8" class="row"></div>'+(privateSync?'<hr><button id="sync8">私人空間與雙向同步</button>':''))
+  const disk=get('diskState'),place=get('place'),msg=get('result8'),ready=get('ready8'),out=get('export8'),back=get('import8')
   if(privateSync)get('sync8').onclick=privateSync
   const storage=navigator.storage
   const state=async()=>{
@@ -28,7 +28,7 @@ export function mountStorage({button,modal,guard,bundle,restore,current,save,pri
   const getSecret=get('pass8')
   const dav=()=>place.selectedIndex===4
   place.onchange=()=>{
-   clear();get('dav').hidden=!dav()
+   clear();back.hidden=get('dav').hidden=!dav()
    get('guide').textContent=dav()&&!networkOn()?offlineMessage:dav()?'需支援 HTTPS、跨來源 GET 和 PUT。帳密僅用於此次操作，無自動同步。':'在系統檔案或分享選單選擇「'+place.value+'」。若未列出，先安裝並登入該服務，或下載後自行移入。此處為手動備份。'
    out.textContent=dav()?'上傳新備份':'準備備份'
   }
@@ -64,7 +64,6 @@ export function mountStorage({button,modal,guard,bundle,restore,current,save,pri
    if(navigator.canShare?.({files:[file]}))make('分享或儲存至檔案',()=>navigator.share({files:[file]}))
    const a=document.createElement('a');a.download=name;a.textContent='另存 ZIP';a.className='btn';a.href=blobURL=URL.createObjectURL(file);ready.append(a)
   })
-  back.onclick=action(async()=>dav()?transfer(get('file8').value.trim()):pick.click())
-  pick.onchange=action(async()=>{const f=pick.files[0];if(!f)return;pick.value='';if(f.size>850000000)throw Error('檔案過大');await restore(new Uint8Array(await f.arrayBuffer()))})
+  back.onclick=action(()=>transfer(get('file8').value.trim()))
  })
 }

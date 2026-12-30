@@ -66,3 +66,5 @@
 #syncReview legend{font-weight:600;color:var(--caution)}
 #syncMsg:not(:empty){background:var(--soft);color:var(--link);padding:12px;border-radius:8px;margin:12px 0}
 #textSync{font-size:15px;min-height:42px}
+
+@media(min-width:375px){.ena .en-head:has(label[hidden]){grid-template-columns:minmax(0,1fr) minmax(150px,.6fr)}.ena .en-head:has(label[hidden]) label:first-child{grid-column:auto}}

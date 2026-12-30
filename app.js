@@ -1,6 +1,8 @@
 import {usable,lessonAction} from './lesson.js'
+import {mountImports} from './imports.mjs'
 import {mountGain} from './gain.mjs'
-import {mountVideo,isVideoFile} from './video.mjs'
+import {decodeMedia} from './decode-media.mjs'
+import {mountVideo} from './video.mjs'
 import {langName,mountLanguages,mountPrecision} from './languages.mjs'
 import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
 import {mountCommons} from './commons.js'
@@ -23,7 +25,7 @@ const $=id=>document.getElementById(id),txt=s=>String(s??'').replace(/[&<>"']/g,
 const clock=n=>n==null?'課前':new Date(Math.max(0,n)*1000).toISOString().slice(11,19)
 const profiles={
 '學生':['大學講義','考前複習','小組討論'],
-'大學生':['大學講義','考前複習','戲劇文本','舞台與燈光','實驗紀錄','田野觀察'],
+'大學生':['大學講義','考前複習','實驗紀錄','田野觀察'],
 '教師／講師':['教學回顧','備課與教材','學生提問'],
 '研究者':['研究訪談','文獻研討','田野觀察','實驗紀錄'],
 '專案負責人':['專案會議','進度與風險','需求訪談','設計評圖'],
@@ -32,11 +34,11 @@ const profiles={
 '法律／公務人員':['法規研討','政策公聽會','案件紀錄'],
 '金融／管理人員':['財務簡報','內控稽核','經營會議'],
 '業務／客服人員':['客戶訪談','服務交接','銷售培訓'],
-'創作者／劇場工作者':['戲劇文本','舞台與燈光','排練筆記','採訪紀錄','影音企劃'],
+'創作者／劇場工作者':['採訪紀錄','影音企劃'],
 '現場與服務人員':['現場巡查','作業交班','服務訓練'],
 '自由筆記者':['一般筆記','大學講義','考前複習']}
 const hints=[
-'種苗 土壤 灌溉 漁獲 輪作','礦床 礦石 地層 採掘','良率 製程 晶圓 公差 產線','負載 電網 變電站 電壓','污水 放流水 水質 廢棄物','放樣 鋼筋 混凝土 都市計畫 容積率','庫存 通路 進貨 毛利','提單 航運 倉儲 配送','旅宿 餐飲 訂房 食安','分鏡 剪輯 混音 景別','資料庫 演算法 API 頻寬','資產 負債 保費 利率','地籍 租賃 權狀 建物','設計 結構 研究 實驗','派遣 物流 行程 維護','公聽會 預算 行政處分','課程 評量 教學 學分','病歷 護理 社工 個案','走位 舞監 燈位 台口 景片 場面調度 Cue DMX','維修 保養 服務']
+'種苗 土壤 灌溉 漁獲 輪作','礦床 礦石 地層 採掘','良率 製程 晶圓 公差 產線','負載 電網 變電站 電壓','污水 放流水 水質 廢棄物','放樣 鋼筋 混凝土 都市計畫 容積率','庫存 通路 進貨 毛利','提單 航運 倉儲 配送','旅宿 餐飲 訂房 食安','分鏡 剪輯 混音 景別','資料庫 演算法 API 頻寬','資產 負債 保費 利率','地籍 租賃 權狀 建物','設計 結構 研究 實驗','派遣 物流 行程 維護','公聽會 預算 行政處分','課程 評量 教學 學分','病歷 護理 社工 個案','採訪 錄音 企劃 分鏡 編輯 製作','維修 保養 服務']
 const lists=[[30,49,51,52,76,107,133],[36,71,121],[44,55,57,69,78],[41,91,86],[114,139],[72,62,11,120],[110,20],[124,87,31],[92,110],[56,50,42],[74,128,29],[20,90],[120,11],[34,43,37,48,19,9],[0,110],[135,84],[32,33,85],[73,61,34,96],[42,50,140,56],[0,55]]
 const [industry,fields,terms,academic]=await Promise.all(['industry','sources','terms','academic'].map(x=>fetch('./'+x+'.json').then(r=>r.json())))
 const misc={'戲劇與西洋戲劇':'伊菲革涅亞 奧利斯 歐里庇得斯 易卜生 契訶夫 皮藍德婁 荒謬劇 寫實主義 戲劇衝突 潛台詞','舞台設計與燈光':'鏡框式舞台 台口 視線 走位 吊桿 單點透視 燈位圖 色溫 調光 追蹤燈 Follow Spot DMX Cue','都市計畫':'都市更新 土地使用分區 建蔽率 容積率 都市設計 土地重劃','法律與公共政策':'行政處分 正當程序 比例原則 契約 當事人','語言與文學':'修辭 敘事觀點 意象 文本分析 互文性','社會工作':'個案管理 社會支持 督導 家系圖','餐飲旅宿':'前場 後場 訂房率 房務 餐飲成本','不分領域':'課程 作業 期中考 期末考 上課筆記 報告 分組討論 繳交期限 會議 決議 分工 待辦事項'}
@@ -45,10 +47,10 @@ function opts(el,pairs,v){el.replaceChildren(...pairs.map(([k,label])=>new Optio
 const roles=Object.keys(profiles), general='不分領域'
 const courses=[general]
 const labels={[general]:'一般／通識','戲劇與西洋戲劇':'戲劇與劇本','舞台設計與燈光':'舞台與燈光','74':'資訊科學'}
-const areas={S:['戲劇與西洋戲劇','舞台設計與燈光'],P:['法律與公共政策'],F:['都市計畫'],R:['社會工作'],I:['餐飲旅宿'],J:['語言與文學']}
+const areas={P:['法律與公共政策'],F:['都市計畫'],R:['社會工作'],I:['餐飲旅宿'],J:['語言與文學']}
 const student=()=>['學生','大學生'].includes($('role').value)
 const short=k=>labels[k]||fieldName[k].replace(/學術名詞$/,'').replace(/名詞-.*/,'')
-opts($('role'),['大學生',...roles.filter(k=>k!=='大學生')].map(k=>[k,k]))
+opts($('role'),['大學生',...roles.filter(k=>k!=='大學生')].map(k=>[k,k==='創作者／劇場工作者'?'創作者':k]))
 const defaults=['Q','Q','Q','N','N','C','R','P','L','G','S','I','T']
 function sectors(v){
  let school=student(),def=defaults[roles.indexOf($('role').value)]
@@ -58,7 +60,7 @@ function sectors(v){
 function preview(){$('outline').textContent=headings($('template').value).join('　·　')}
 function select(v){
  const f=$('field').value
- let extra=({'m02152':['戲劇文本','排練筆記','舞台與燈光'],'m07313':['設計評圖','田野觀察'],'m04211':['法規研討'],'m04212':['法規研討'],'戲劇與西洋戲劇':['戲劇文本','排練筆記'],'舞台設計與燈光':['舞台與燈光','設計評圖','排練筆記'],'都市計畫':['設計評圖','田野觀察'],'法律與公共政策':['法規研討'],'34':['實驗紀錄'],'19':['實驗紀錄'],'43':['實驗紀錄']})[f]||[]
+ let extra=({'m07313':['設計評圖','田野觀察'],'m04211':['法規研討'],'m04212':['法規研討'],'都市計畫':['設計評圖','田野觀察'],'法律與公共政策':['法規研討'],'34':['實驗紀錄'],'19':['實驗紀錄'],'43':['實驗紀錄']})[f]||[]
  let choices=student()?['大學講義','考前複習','小組討論',...extra,...(/^m0[567]/.test(f)?['實驗紀錄']:[])]:profiles[$('role').value]
  choices=[...choices,...templates.map(x=>x.key)];if(v&&!choices.includes(v))choices=[...choices,v]
  opts($('template'),choices.map(k=>[k,k==='大學講義'?'課堂講義':k]),v);preview()
@@ -85,10 +87,10 @@ function actionState(){
  if(!s||!$('nextStep'))return
  const area=$('nextStep'),btn=$('nextDo'),made=$('downloads').dataset.ready==='lesson'
  const task=lessonAction(s,{made,building,pending,processing,active,loading:latestInput})
- area.hidden=!task
+ area.hidden=!task||task.key==='caption'||(!$('handout').hidden&&['generate','show'].includes(task.key))
  $('make').disabled=!!busy()
  $('make').textContent=building?'生成中…':made?'重新生成講義':'生成講義'
- if(!task)return
+ if(!task){delete area.dataset.step;return}
  const label=latestInput||s.title||s.course||'本篇筆記'
  if($('nextName').textContent!==label)$('nextName').textContent=label
  $('nextName').title=label
@@ -106,7 +108,7 @@ function runNext(){
  const task=$('nextStep').dataset.step
  if(task==='show')return openLesson()
  if(task==='transcribe'){window.echoPanel(3);$('retryText').click();return}
- if(task==='caption'){window.echoPanel(3);$('importCaptions').click();return}
+ if(task==='caption')return say('請從「匯入檔案」加入字幕。')
  if(task==='verify'){
   const item=s.events.find(e=>e.img&&!usable(e)&&e.kind!=='授權配圖')
   view=0;render();window.echoPanel(4)
@@ -137,23 +139,28 @@ async function recover(header,pcm,start){
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 // Reject stale tabs after a sync has replaced a document. Keep these markers
 // separate from the ordinary revision, which changes on each local keystroke.
-function persist(r){
+function persist(r,audioParts=[],signal){
  r.rev=id();r.updated=Date.now()
  const key='s'+r.id, snap={...r,events:r.events.slice()}
  return new Promise((ok,no)=>{
   const t=db.transaction('data','readwrite'),store=t.objectStore('data'),q=store.get('echo-mark:'+r.id)
   let stale=false
+  const cancel=()=>{try{t.abort()}catch{}}
+  signal?.addEventListener('abort',cancel,{once:true})
+  const cleanup=()=>signal?.removeEventListener('abort',cancel)
   q.onsuccess=()=>{
    if(q.result!==snap.syncMark){stale=true;t.abort();return}
+   // Import audio and the document together, or roll both back on storage failure.
+   audioParts.forEach((pcm,i)=>store.put(pcm,r.id+':'+i))
    store.put(snap,key)
   }
-  t.oncomplete=()=>{desk?.changed(r);ok(key)}
-  t.onabort=()=>no(stale?Error('此篇已在其他分頁同步，請先備份本頁更動再重新開啟。'):t.error)
+  t.oncomplete=()=>{cleanup();desk?.changed(r);ok(key)}
+  t.onabort=()=>{cleanup();no(signal?.reason||(stale?Error('此篇已在其他分頁同步，請先備份本頁更動再重新開啟。'):t.error))}
  })
 }
 function save(){read();invalidate();return persist(s).catch(e=>say(e?.message?.includes('分頁')?e.message:'儲存失敗，請確認剩餘空間並立即備份。'))}
-function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){latestInput='';syncTools?.stop();media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:['戲劇文本','舞台與燈光','排練筆記','劇場排練'].includes($('template').value)?(student()?'大學講義':'一般筆記'):$('template').value,lang:$('lang').value}}
+async function load(a){latestInput='';syncTools?.stop();media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').hidden=true;$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -203,11 +210,20 @@ function render(){
  Array.from($('views').children).forEach((b,i)=>b.classList.toggle('active',view===i))
  let a=ordered(),pages=a.filter(e=>e.asset)
  $('cards').innerHTML=pages.map(e=>'<div class="asset" data-page="'+e.id+'">'+(e.img?'<img src="'+e.img+'"> ':'')+txt(e.label||e.kind)+'　'+txt(e.text.slice(0,45))+'</div>').join('')
- $('flow').textContent=s.role+' · '+school.display(s)+' · '+s.template+'\n'+pages.length+' 份頁面或影像，'+a.filter(e=>e.kind==='錄音初稿').length+' 段初稿，'+a.filter(e=>e.star).length+' 處標記'
+ $('materialsHint').textContent=pages.length?'點選教材頁面，在時間軸標記目前進度。':'從「匯入檔案」加入教材或圖片。'
+ $('flow').textContent=a.length?school.display(s)+' · '+a.length+' 筆紀錄':''
  if(view===2){$('feed').innerHTML=mapHTML(a);return}
  if(view===1){
-  let block=(name,rows)=>'<h3>'+txt(name)+'</h3>'+ (rows.slice(0,15).map(e=>'<div class="item"><button data-play="'+e.id+'">'+clock(e.t)+'</button> '+txt(e.text.slice(0,460))+'</div>').join('')||'<p class="muted">不清楚</p>')
-  $('feed').innerHTML=block('標記與重點',a.filter(priority))+sections(s.template,a).map(([k,v])=>block(k,v)).join('')
+  a=a.filter(e=>e.text?.trim())
+  if(!a.length){$('feed').textContent='加入手記或逐字稿後，即可查看摘要。';return}
+  let block=(name,rows)=>'<h3>'+txt(name)+'</h3>'+ (rows.map(e=>'<div class="item"><button data-play="'+e.id+'">'+clock(e.t)+'</button> '+txt(e.text.slice(0,460))+'</div>').join('')||'<p class="muted">不清楚</p>')
+  const shown=new Set()
+  $('feed').innerHTML=[['標記與重點',a.filter(priority)],...sections(s.template,a),['其他',a]].map(([k,rows])=>blockOnce(k,rows)).join('')
+  function blockOnce(k,rows){
+    const unique=rows.filter(e=>!shown.has(e.id)).slice(0,15)
+    unique.forEach(e=>shown.add(e.id))
+    return unique.length?block(k,unique):''
+  }
   return
  }
  if(view===3){
@@ -255,7 +271,7 @@ $('feed').onclick=e=>{
  $('teach').onclick=()=>{let from=$('wrong').value.trim(),to=$('correct').value.trim();if(!from||!to||from===to||!(r.original??r.text).includes(from))return $('feedback').textContent='請填入原稿中實際出現的錯詞與正確用字。'
  let v=rules.find(x=>x.field===scope(s)&&x.from===from&&x.to===to);if(v)v.n++;else rules.push({field:scope(s),from,to,n:1});put('rules',rules);school.refresh();$('feedback').textContent='已學習，請確認修正稿再儲存。';$('edit').value=$('edit').value.replaceAll(from,to);render()}
 }
-$('cards').onclick=e=>{let b=e.target.closest('[data-page]');if(!b)return;let p=s.events.find(x=>x.id===b.dataset.page);$('page').textContent=p.label;event('教材定位',p.label,'',at(),{ref:p.id})}
+$('cards').onclick=e=>{let b=e.target.closest('[data-page]');if(!b)return;let p=s.events.find(x=>x.id===b.dataset.page);$('page').hidden=false;$('page').textContent=p.label;event('教材定位',p.label,'',at(),{ref:p.id})}
 $('dictionary').onclick=()=>{
  school.dictionary()
  let learnedList=()=>{$('learn').innerHTML=rules.map((x,i)=>x.field===scope(s)?'<button data-idx="'+i+'">'+txt(x.from+' → '+x.to)+' × '+x.n+'　移除</button>':'').join('')}
@@ -268,7 +284,7 @@ function updateEngine(){
  actionState()
  $('engine').textContent=$('engine').dataset.err||'裝置端初稿 · 待處理 '+pending+' 段 · 點選時間回聽。專名在初稿後標出，Windows 精轉另會加入提示詞。'
 }
-function work(){
+async function work(){
  if(running||!queue.length)return
  speech.interrupt()
  let job=queue.shift();running=true
@@ -291,6 +307,12 @@ function work(){
   running=false;pending--;updateEngine();work();batchDone()
  }
  try{
+  // Queue references for long imports, keeping only the current float buffer in memory.
+  if(job.audioKey&&!job.pcm){
+   const stored=await get(job.audioKey)
+   if(!stored)throw Error('找不到音軌，請重新匯入。')
+   job.pcm=gain.prepare(Float32Array.from(stored,x=>x/32768))
+  }
   worker??=new Worker('./voice.js',{type:'module'})
   worker.onerror=e=>settle('',e.message||'無法啟動語音引擎')
   worker.onmessage=e=>settle(e.data.text,e.data.error,e.data.languages)
@@ -389,7 +411,6 @@ $('pause').onclick=async()=>{
 $('finish').onclick=()=>{if(active&&confirm('結束並儲存這段錄音？'))stop()}
 $('highlight').onclick=()=>{let t=at();event('重點','請回聽這個時間點。','',t,{star:true});say('已標記 '+clock(t));$('feed').scrollTop=0}
 $('shoot').onclick=()=>$('camera').click()
-$('attach').onclick=()=>$('photos').click()
 $('sketch').onclick=()=>$('draw').click()
 $('memo').onclick=()=>{$('composer').classList.add('writing');$('note').focus()}
 $('fold').onclick=()=>{$('composer').classList.remove('writing');$('note').blur()}
@@ -405,34 +426,42 @@ document.addEventListener('visibilitychange',async()=>{
  if(!paused&&lost)say('畫面曾離開，請回聽確認有無中斷。')
 })
 
-$('audiofile').onchange=guard(async()=>{
- let file=$('audiofile').files[0];$('audiofile').value=''
- if(!file)return
- if(/\.(srt|vtt)$/i.test(file.name))return media.importCaptions(file)
- if(file.type.startsWith('image/')||/\.(pdf|pptx|docx|txt|png|jpe?g|webp|heic)$/i.test(file.name)){
-  window.echoPanel(2)
-  return addMaterials([file])
- }
- if(s.parts||s.events.length||s.draft){
-  if(!await save())return
-  if(s.parts||!confirm('把影音加入目前這篇筆記？選「取消」會另建一篇，保留原筆記。'))await load(empty())
- }
- if(!$('title').value)$('title').value=file.name.replace(/\.[^.]+$/,'')
- checkTai()
- processing++
- let ac
- const video=media.show(file)
- latestInput=file.name;actionState()
- window.echoPanel(3)
+async function importMedia(file,append,signal,progress){
+ if(file.size>220*1024*1024&&!confirm('音軌每小時約需 115 MB 儲存空間。確定要匯入這個大檔案？'))return
+ processing++;actionState()
  try{
- if(file.size>220*1024*1024&&!confirm('檔案較大，解碼時可能超出裝置記憶體。要繼續載入音軌嗎？取消後仍可預覽影片或匯入字幕。')){say('未載入音軌，仍可匯入字幕。');return}
- ac=new AudioContext({sampleRate:16000})
- let d=await ac.decodeAudioData(await file.arrayBuffer())
- offset=s.length;samples=0
- for(let i=0;i<d.length;i+=192000)accept(d.getChannelData(0).slice(i,i+192000))
- flush();await save();await replay();finish=true;say(video?'影片音軌已匯入。可預覽畫面或匯入字幕。':'音檔匯入完成。等待整理。')
- }catch(e){if(!video&&!s.parts)latestInput='';say(video?'影片音軌無法讀取，可另匯入字幕或音檔。':'無法讀取音訊，請試 WAV 或 MP3。'+e.message)}finally{if(ac)await ac.close().catch(()=>{});processing--;batchDone();$('audiofile').value=''}
-})
+  const target=s
+  const parts=await decodeMedia(file,signal,seconds=>progress('已讀取音軌 '+clock(seconds)))
+  signal.throwIfAborted()
+  if(s!==target)throw Error('筆記已切換，請重新匯入。')
+  read()
+  const separate=s.parts||(!append&&(s.events.length||s.draft))
+  if(separate&&!await save())throw Error('無法儲存目前筆記，已取消匯入。')
+  signal.throwIfAborted()
+  const next=separate?empty():{...s}
+  next.title||=file.name.replace(/\.[^.]+$/,'')
+  next.parts=parts.length
+  next.length=parts.reduce((n,chunk)=>n+chunk.length,0)/16000
+  progress('正在儲存…')
+  try{await persist(next,parts,signal)}
+  catch(e){
+   if(e.name==='QuotaExceededError')throw Error('裝置空間不足，未匯入音軌。請清出空間後再試。')
+   throw e
+  }
+  parts.length=0
+  await load(next)
+  latestInput=file.name
+  const video=media.show(file)
+  window.echoPanel(3)
+  if(!next.parts){say('影片沒有音軌。可從「匯入檔案」加入 SRT 或 VTT 字幕。');return}
+  checkTai()
+  if($('asr').checked&&(s.lang!=='nan'||languages.granted())){
+   for(let i=0;i<s.parts;i++)enqueue({audioKey:s.id+':'+i,t:i*12,end:Math.min(s.length,(i+1)*12)})
+  }
+  finish=true
+  say(video?'影片音軌已匯入，可回聽或加入字幕。':'音檔已匯入，可回聽。')
+ }finally{processing--;batchDone();render()}
+}
 
 function jpg(canvas){return canvas.toDataURL('image/jpeg',.86)}
 function capture(img,w,h){let c=document.createElement('canvas'),k=Math.min(1,1600/Math.max(w,h));c.width=w*k;c.height=h*k;let g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return jpg(c)}
@@ -467,7 +496,7 @@ $('camera').onclick=async()=>{
 }
 async function ingest(f,t){
  let name=f.name
- if(f.type.startsWith('image/')){
+ if(f.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|heic|avif)$/i.test(name)){
  let im=new Image(),url=URL.createObjectURL(f);im.src=url;try{await im.decode();page(name,capture(im,im.naturalWidth,im.naturalHeight),'',t,'相片',true)}finally{URL.revokeObjectURL(url)}
  }else if(/\.pdf$/i.test(name)){
  const {readPdf}=await import('./pdf-compat.mjs')
@@ -490,17 +519,23 @@ async function ingest(f,t){
  else throw Error('請使用 PDF、PPTX、DOCX、TXT 或可讀的圖片。')
 }
 async function addMaterials(files){
- if(!files.length)return
- if(building)return say('正在生成講義，請完成後再匯入。')
+ if(building)throw Error('正在生成講義，請完成後再匯入。')
  latestInput=files[0].name+(files.length>1?' 等 '+files.length+' 份':'')
- let t=at();processing++;actionState()
+ const t=at()
+ processing++;actionState()
+ let failed=0
  try{
-  for(let f of files)try{await ingest(f,t)}catch(e){event('未讀取',f.name+' · '+e.message,'',t);say('部分內容未讀取，請查看時間軸。')}
+   for(const f of files)try{await ingest(f,t)}catch(e){
+     failed++;event('未讀取',f.name+' · '+e.message,'',t)
+   }
+   if(!active)window.echoPanel(failed?4:2)
+   if(failed)say(failed+' 個檔案未讀取，請查看時間軸。')
+   else if(!files.some(f=>/\.(pptx|docx)$/i.test(f.name)))say('已加入 '+files.length+' 個檔案。')
  }finally{processing--;batchDone()}
 }
-for(let k of ['photo','photos','slides'])$(k).onchange=()=>{
- const files=Array.from($(k).files);$(k).value=''
- return addMaterials(files)
+$('photo').onchange=async e=>{
+ const files=[...e.target.files];e.target.value=''
+ if(files.length)await addMaterials(files)
 }
 function stats(){return {match,priority,ordered,clock,learned}}
 async function build(review){
@@ -530,7 +565,7 @@ async function build(review){
  }catch(e){say('未完全匯出，請備份後重試。'+e.message)}finally{building=false;actionState()}
 }
 $('make').onclick=()=>{
- if(!s.events.some(usable)&&!$('note').value.trim()&&!$('nextStep').hidden&&['transcribe','verify','caption'].includes($('nextStep').dataset.step))return runNext()
+ if(!s.events.some(usable)&&!$('note').value.trim()&&lessonAction(s,{loading:latestInput})&&['transcribe','verify','caption'].includes($('nextStep').dataset.step))return runNext()
  openLesson();build(false)
 }
 $('review').onclick=()=>{openLesson();build(true)}
@@ -555,7 +590,6 @@ $('notesPanel').onclick=guard(async()=>{
 })
 $('new').onclick=guard(async()=>{await save();await load(empty());window.echoPanel(0);$('rec').textContent='● 開始錄音';say('已建立新筆記。可直接開始錄音。')})
 async function bundle(){read();let files={'lesson.json':strToU8(JSON.stringify(s))};if(s.parts)files['audio.wav']=new Uint8Array(await (await audio()).arrayBuffer());return zipSync(files,{level:0})}
-$('backup').onclick=guard(async()=>{let b=await bundle();link($('links'),'Echo-'+s.id.slice(0,6)+'.zip',new Blob([b],{type:'application/zip'})).click()})
 async function restore(b){
  let total=0
  let data=unzipSync(b,{filter:x=>{total+=x.originalSize;if(total>850000000)throw Error('備份太大');return ['lesson.json','audio.wav'].includes(x.name)}})
@@ -566,7 +600,9 @@ async function restore(b){
  let pcm=new Int16Array(data['audio.wav'].slice(44).buffer)
  for(let i=0;i<pcm.length;i+=192000)await put(a.id+':'+a.parts++,pcm.slice(i,i+192000))
  }
- await load(a);window.echoPanel(4);await save();$('dialog').close();say('已另存復原的筆記。')
+ if(!await save())throw Error('目前筆記無法儲存。')
+ await load(a);window.echoPanel(4);if(!await save())throw Error('副本無法儲存，請確認裝置空間。')
+ $('dialog').close();say('已另存復原的筆記。')
 }
 const day=r=>{let d=new Date(r.created||r.updated);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 const filename=r=>r.title||r.template+' '+new Date(r.created||r.updated).toLocaleTimeString('zh-TW',{hour12:false})
@@ -574,7 +610,7 @@ $('history').onclick=guard(async()=>{
  if($('title').value!==s.title)await save()
  let a=(await Promise.all((await keys()).filter(k=>k.startsWith('s')&&k.length===37).map(get))).filter(x=>x&&(x.parts||x.events.length||x.title||x.draft||tagsOf(x.tags).length))
  let folders=[...new Set([...(await get('folders')||[]),...a.map(x=>x.folder).filter(Boolean)])]
- modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" class="primary">問 Echo ／ 技能</button><label class="btn">匯入備份<input type="file" id="restore" accept=".zip" hidden></label><button id="folderAdd">＋ 資料夾</button><button id="importNew">匯入檔案</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、科目、標籤或內容"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
+ modal('檔案庫','<div id="chat" hidden></div><div id="libraryBody"><div class="row"><button id="openChat" hidden>問 AI</button><button id="folderAdd">＋ 資料夾</button></div><p></p><input id="findFile" type="search" placeholder="搜尋檔名、科目、標籤或內容"><div class="row strip"><input type="date" class="grow" id="onDay" aria-label="錄音日期"><select id="byType" aria-label="種類"></select><select id="byFolder" aria-label="資料夾"></select></div><details hidden><summary>資料庫助手</summary><small>輸入「新增資料夾 課堂筆記」、「新增筆記 週五交作業」或「查詢 會議決議」。按「推薦分類」會用裝置內模型分析目前這份筆記。</small><input id="cmd" placeholder="查詢 期末作業"><button id="runCmd">執行</button> <button id="classifyFile">推薦分類</button><p id="answer"></p></details><div class="row"><button id="allFiles" class="primary">我的檔案</button><button id="trashFiles">垃圾桶</button></div><div id="shelf"></div></div>')
  $('openChat').onclick=async()=>{
   $('chat').hidden=false;$('libraryBody').hidden=true;$('dh').textContent='Echo 助理'
   clean=await chat({terms,docs:a.filter(x=>!x.trash),current:s,get,put,filename,clock,learn:()=>refreshTerms(true),
@@ -592,7 +628,6 @@ $('history').onclick=guard(async()=>{
  async function addFolder(f){f=f?.trim();if(!f||f===':none')return;if(!folders.includes(f)){folders.push(f);await put('folders',folders)}refresh();show();$('answer').textContent='已建立 '+f}
  $('folderAdd').onclick=()=>addFolder(prompt('資料夾名稱'))
  $('classifyFile').onclick=()=>{$('dialog').close();$('recommend').click()}
- $('importNew').onclick=()=>{$('dialog').close();$('audiofile').click()}
  $('runCmd').onclick=async()=>{
  let input=$('cmd').value.trim(),match=input.match(/^新增(資料夾|筆記)\s*(.+)$/)
  if(match){
@@ -619,7 +654,6 @@ $('history').onclick=guard(async()=>{
  show()
  async function change(r){if(s.id===r.id){s.folder=r.folder;$('title').value=r.title;await save();r.rev=s.rev}else await persist(r);show()}
  $('shelf').onchange=e=>{let r=a.find(x=>x.id===e.target.dataset.move);if(r){r.folder=e.target.value;change(r)}}
- $('restore').onchange=async e=>{try{await restore(new Uint8Array(await e.target.files[0].arrayBuffer()))}catch(err){alert(err.message)}}
  $('shelf').onclick=async e=>{
  let {open,del,rename}=e.target.dataset,k=open||del||rename;if(!k)return;let r=a.find(v=>v.id===k)
  if(open){if(r.trash)return alert('請先還原此檔案。');await load(r);$('dialog').close();say('已開啟 '+filename(r));window.echoPanel(4)}
@@ -709,6 +743,7 @@ const speech=await initSpeech({doc:()=>s,get,put,scope,tw,busy:()=>busy()||model
 desk=home({$,get,keys,doc:()=>s,load,save,blocked:busy,active:()=>active,filename,day,clock,say,render,event})
 mountReview({$,get,put,doc:()=>s,active:()=>active,clock,open:$('studyNow')})
 $('nextDo').onclick=runNext
+new MutationObserver(actionState).observe($('handout'),{attributes:true,attributeFilter:['hidden']})
 $('guideButton').onclick=async()=>{
  try{const {openGuide}=await import('./guide.js');if(!$('dialog').open)openGuide(modal)}
  catch{say('說明暫時無法開啟，請重新載入後再試。')}
@@ -759,7 +794,7 @@ const gain=mountGain({$,wav,link,active:()=>active,modeLocked:()=>!!processing})
 const languages=mountLanguages($('lang'),$('langInfo'))
 const useTurbo=mountPrecision($('lang'),$('langInfo'),busy,say)
 const media=mountVideo({
- anchor:$('audiofile').closest('.row'),doc:()=>s,blocked:busy,say,capture,page,
+ anchor:$('lang').closest('.row'),doc:()=>s,blocked:busy,say,capture,page,
  addCues:async (rows,name)=>{
   const target=s
   const added=rows.map(r=>({...r,id:id(),hits:match(r.text)}))
@@ -769,7 +804,7 @@ const media=mountVideo({
    target.events=target.events.filter(r=>!undo.has(r))
    throw Error('字幕未儲存，請檢查裝置空間。')
   }
-  if(s===target){latestInput=name;render();window.echoPanel(4)}
+  if(s===target){latestInput=name;view=0;render();window.echoPanel(4)}
  }
 })
 $('asr').addEventListener('change',checkTai)
@@ -872,25 +907,37 @@ async function commitSync(database,doc,rev,result,check){
  register(s.template,s.templateSections);select(s.template)
  invalidate();desk?.changed(s);render()
 }
-const openSync=guard(async()=>{
+const openSync=async file=>{
+ if(busy())return say('請先等候目前操作完成。')
  const doc=s
  try{
    if(!syncTools){
     const {syncController}=await import('./sync-panel.mjs')
-    syncTools??=syncController({$,modal,current:()=>s,ready:()=>!busy()&&!modelBusy()&&!s.trash,get,db,commit:commitSync,
-     readNotes:async(doc,rows,created,title)=>{
-      if(s!==doc||busy()||doc.events.length||doc.parts||doc.draft||doc.title||doc.syncMark)throw Error('筆記已變更，請重新開啟。')
-      s.created=created;$('title').value=title
-      s.events=rows.map(row=>({...row,id:id(),img:'',hits:match(row.text)}))
-      const saved=await save();render()
-      if(!saved)throw Error('目前只保留在本頁，請先備份。')
-     }})
+    syncTools??=syncController({$,modal,current:()=>s,ready:()=>!busy()&&!modelBusy()&&!s.trash,get,db,commit:commitSync})
    }
    if(doc!==s||busy())return
-   const dispose=syncTools.open()
+   const dispose=syncTools.open(file)
    if(dispose)clean=dispose
  }catch(e){say('同步暫時無法開啟。'+e.message)}
-})
-$('textSync').onclick=openSync
-mountStorage({button:$('cloud'),modal,guard,bundle,restore,current:()=>s,save,privateSync:openSync})
+}
+$('textSync').onclick=()=>openSync()
+mountImports({$,modal,doc:()=>s,active:()=>active,blocked:()=>busy()||modelBusy(),say,handlers:{
+ material:addMaterials, media:importMedia, subtitle:media.captions, sync:openSync,
+ backup:async file=>{
+   if(file.size>850000000)throw Error('備份太大。')
+   processing++
+   try{await restore(new Uint8Array(await file.arrayBuffer()))}finally{processing--;actionState()}
+ },
+ notes:async(file,rows,created)=>{
+   if(!await save())throw Error('目前筆記無法儲存。')
+   const next=empty()
+   next.title=file.name.slice(0,-4).slice(0,96)
+   next.created=created
+   next.events=rows.map(row=>({...row,id:id(),img:'',hits:[]}))
+   await persist(next)
+   await load(next);window.echoPanel(4)
+   say('已另存 '+rows.length+' 筆手記。')
+ }
+}})
+mountStorage({button:$('cloud'),modal,guard,bundle,restore,current:()=>s,save,privateSync:null})
 if(new URLSearchParams(location.search).get('sync')==='open'&&!$('dialog').open)openSync()

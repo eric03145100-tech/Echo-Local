@@ -1,3 +1,4 @@
+import {mediaType} from './media-formats.mjs'
 // Files and individual frames stay in this browser. No remote media URLs or subtitle DOM.
 const maxBytes=2*1024*1024,maxCues=5000
 const tooLarge='字幕檔上限 2 MB，最多 5,000 段。請分段後再匯入。'
@@ -47,7 +48,7 @@ export function parseSubtitles(raw){
 }
 
 async function readSubtitle(file){
- if(!/\.(srt|vtt)$/i.test(file.name))throw Error('請選擇 SRT 或 VTT 字幕檔。')
+ if(!/\.(srt|vtt)$/i.test(file.name)&&file.type!=='text/vtt')throw Error('請選擇 SRT 或 VTT 字幕檔。')
  if(file.size>maxBytes)throw Error(tooLarge)
  const b=new Uint8Array(await file.arrayBuffer())
  const encoding=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8'
@@ -56,8 +57,7 @@ async function readSubtitle(file){
 }
 
 export function isVideoFile(file){
- if(!file||/mpegurl|dash\+xml/i.test(file.type)||/\.(?:m3u8?|mpd|pls)$/i.test(file.name))return false
- return /^video\//i.test(file.type)||/\.(mp4|webm|mov|m4v|mkv|avi|3gp|ogv)$/i.test(file.name)
+ return mediaType(file)==='video'
 }
 
 export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
@@ -68,14 +68,6 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
  }
  const host=document.createElement('div')
  anchor.after(host)
- const bar=build(host,'div')
- bar.className='row strip'
- const choose=build(bar,'button','匯入字幕')
- choose.type='button';choose.id='importCaptions'
- const fileInput=build(bar,'input')
- fileInput.type='file';fileInput.accept='.srt,.vtt,text/vtt,application/x-subrip'
- fileInput.hidden=true;fileInput.id='captionFile'
- build(bar,'small','SRT、VTT 依時間加入本篇紀錄。')
  const box=build(host,'div')
  box.hidden=true
  const video=build(box,'video')
@@ -97,16 +89,15 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
  close.type='button'
  const hint=build(box,'small')
  hint.setAttribute('role','status')
- let url='',owner=null,version=0,picking=null
+ let url='',owner=null,version=0
  const busy=()=>{if(!blocked())return false;say('請先結束錄音，並等候處理完成。');return true}
  function clear(){
-  ++version;owner=null;if(picking)picking=Symbol('cancelled')
+  ++version;owner=null
   if(url){
    video.pause();video.removeAttribute('src');video.load()
    URL.revokeObjectURL(url);url=''
   }
-  box.hidden=true;snap.disabled=true;choose.disabled=false
-  fileInput.value='';hint.textContent=''
+  box.hidden=true;snap.disabled=true;hint.textContent=''
  }
  close.onclick=clear
  function show(file){
@@ -125,7 +116,7 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
  video.onerror=()=>{
   if(!url||!video.error)return
   snap.disabled=true
-  hint.textContent='這個瀏覽器無法預覽此格式。可改用其他影片或單獨匯入字幕。'
+  hint.textContent='這個瀏覽器無法預覽畫面。已匯入的音軌仍可回聽。'
  }
  snap.onclick=()=>{
   if(!url||owner!==doc()||busy()||video.seeking||video.readyState<2)return
@@ -138,17 +129,10 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
    hint.textContent='已擷取 '+stamp+'，可到「教材」或「紀錄」查看。'
   }catch{hint.textContent='無法擷取，請等畫面載入後重試。'}
  }
- choose.onclick=()=>{
+ async function captions(file){
+  const dest=doc(),start=version
   if(busy())return
-  picking=doc()
-  fileInput.click()
- }
- async function importCaptions(file){
-  const dest=picking||doc(),start=version
-  fileInput.value='';picking=null
-  if(!file||!dest||dest!==doc()||busy()||choose.disabled)return
   const current=()=>start===version&&dest===doc()
-  choose.disabled=true
   try{
    const raw=await readSubtitle(file)
    if(!current()||busy())return
@@ -158,8 +142,6 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
    await addCues(rows,file.name)
    if(current())say('已加入 '+rows.length+' 段字幕，請在「紀錄」核對時間與文字。')
   }catch(e){if(current())say(e.message||'無法讀取字幕。')}
-  finally{if(current())choose.disabled=false}
  }
- fileInput.onchange=()=>importCaptions(fileInput.files[0])
- return {show,clear,importCaptions}
+ return {show,clear,captions}
 }

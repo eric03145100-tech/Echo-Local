@@ -12,13 +12,15 @@ function saved(){
 let allowed=saved(), session=new AbortController()
 export const networkOn=()=>allowed
 export const networkSession=()=>session.signal
-export const offlineMessage='聯網已關閉。可在「聯網」開關啟用外部服務。'
+export const offlineMessage='連網已關閉。可在「連網」開關啟用外部服務。'
 function paint(b){
+ const disconnected=allowed&&navigator.onLine===false
  b.setAttribute('role','switch')
  b.setAttribute('aria-checked',String(allowed))
- b.setAttribute('aria-label','允許聯網')
- b.title=allowed?'關閉聯網並清除本頁 AI 金鑰':'開啟聯網，使用選用的外部服務'
- b.textContent=allowed?'聯網開':'聯網關'
+ b.setAttribute('aria-label',disconnected?'允許連網，目前裝置離線':'允許連網')
+ b.dataset.disconnected=String(disconnected)
+ b.title=disconnected?'裝置離線，仍可錄音和匯入檔案。按下可關閉連網。':allowed?'關閉連網並清除本頁 AI 金鑰':'開啟連網，使用選用的外部服務'
+ b.textContent=disconnected?'已離線':allowed?'連網開':'連網關'
 }
 function apply(value){
  if(value===allowed)return
@@ -38,11 +40,17 @@ export function mountNetwork(b){
  }
 }
 if(typeof window!=='undefined'){
+ // Physical connectivity and the user's permission are independent. Losing
+ // Wi-Fi must not change the saved preference or clear in-progress notes.
+ const refresh=()=>document.querySelectorAll('.netSwitch').forEach(paint)
+ window.addEventListener('online',refresh)
+ window.addEventListener('offline',refresh)
  window.addEventListener('storage',e=>{if(e.key===key||e.key===null)apply(saved())})
- window.addEventListener('pageshow',()=>apply(saved()))
+ window.addEventListener('pageshow',()=>{apply(saved());refresh()})
 }
 export async function serviceFetch(url,options={}){
  if(!allowed)throw Error(offlineMessage)
+ if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('裝置目前離線，請連上網路後再試。')
  const gate=session.signal, timeout=options.signal
  if(!timeout)return fetch(url,{...options,signal:gate})
  if(AbortSignal.any)return fetch(url,{...options,signal:AbortSignal.any([gate,timeout])})

@@ -26,34 +26,31 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  station.insertAdjacentHTML('beforeend','<div id="guideLine"><button type="button" id="guideButton" aria-haspopup="dialog">操作說明</button></div>')
  $('guideLine').prepend($('status'))
  header.querySelector('.logo').insertAdjacentHTML('afterbegin',icon('音檔'))
- header.querySelector('strong').textContent='隨堂筆記 · 1.0'
+ header.querySelector('strong').textContent='隨堂筆記'
  history.insertAdjacentHTML('afterbegin',icon('檔案'))
  $('new').title='新建錄音或筆記'
  $('cloud').title='儲存與備份'
  for(const b of $('tabs').children)b.insertAdjacentHTML('afterbegin',icon(b.textContent))
- deck.insertAdjacentHTML('beforeend','<button id="loadAudio" title="匯入影片、錄音、字幕、教材或圖片">'+icon('匯入')+'匯入檔案</button><button id="studyNow">'+icon('複習')+'複習</button>')
- $('loadAudio').onclick=()=>{if(blocked())return say('請先等候目前操作完成。');$('audiofile').click()}
+ deck.insertAdjacentHTML('beforeend','<button id="importFiles" aria-haspopup="dialog">'+icon('匯入')+'匯入檔案</button>')
+ $('count').insertAdjacentHTML('beforebegin','<button id="studyNow">'+icon('複習')+'回聽複習</button>')
  $('title').placeholder='這堂課叫什麼？可稍後填寫'
  setup.insertAdjacentHTML('afterbegin','<div class="row studyTitle"><h2 class="grow" id="lessonHead">新筆記</h2><button type="button" id="textSync" aria-haspopup="dialog">雙向同步</button></div>')
- $('count').insertAdjacentHTML('beforebegin','<button id="readAlong">'+icon('複習')+'複習</button>')
- $('readAlong').onclick=()=>$('studyNow').click()
  $('add').insertAdjacentHTML('beforebegin','<button id="newTodo">'+icon('待辦')+'待辦</button>')
  $('newTodo').onclick=()=>{
   const value=$('note').value.trim()
   if(!value){$('note').focus();return say('請先寫下要做的事。')}
   $('note').value='';event('待辦',value,'',undefined,{task:true,star:true});say('已加入本堂待辦。')
  }
- setup.insertAdjacentHTML('beforeend','<div id="tasks" hidden><h3>本堂待辦</h3><div></div></div><div id="latest"><div class="row"><h3 class="grow">最近使用</h3><button id="seeAll">全部檔案 ›</button></div><div id="recentRows"></div></div>')
- $('seeAll').onclick=()=>history.click()
+ setup.insertAdjacentHTML('beforeend','<div id="tasks" hidden><h3>本堂待辦</h3><div></div></div><div id="latest" hidden><div class="row"><h3 class="grow">最近使用</h3></div><div id="recentRows"></div></div>')
  const rows=$('recentRows'),recent=new Map()
- let redraw
+ let redraw,lastDoc
  function remember(d){
   if(d.trash||!(d.parts||d.title||d.draft||d.events?.length))recent.delete(d.id)
   else recent.set(d.id,{id:d.id,title:filename(d),day:day(d),length:d.length,updated:d.updated,n:d.events.length})
  }
  function list(){
   rows.replaceChildren()
-  const docs=[...recent.values()].sort((a,b)=>b.updated-a.updated).slice(0,4)
+  const docs=[...recent.values()].filter(d=>d.id!==doc()?.id).sort((a,b)=>b.updated-a.updated).slice(0,4)
   for(const r of docs){
    const b=document.createElement('button')
    b.innerHTML=icon(r.length?'音檔':'筆記')+'<strong></strong><small></small><span aria-hidden="true">›</span>'
@@ -75,7 +72,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
    }
    rows.append(b)
   }
-  if(!docs.length)rows.textContent='可匯入影片、錄音、字幕、教材或圖片。'
+  $('latest').hidden=!docs.length
  }
  let opening=false
  async function init(){
@@ -90,11 +87,10 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  }
  function refresh(){
   const d=doc(),has=!!(d.parts||d.events.length)
-  $('lessonHead').textContent=has?'這堂課':'新筆記'
-  $('loadAudio').hidden=has||active()
+  $('lessonHead').textContent=has||d.title||d.draft?'本篇筆記':'新筆記'
+  if(lastDoc!==d.id){lastDoc=d.id;list()}
   $('flag').hidden=!active()
   $('studyNow').hidden=!has||active()
-  $('readAlong').hidden=!has||active()
   const area=$('tasks'),content=area.lastElementChild
   const tasks=d.events.filter(e=>e.task)
   area.hidden=!tasks.length

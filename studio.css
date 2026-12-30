@@ -194,6 +194,7 @@ header{margin:0 0 10px;padding:0 0 8px;gap:8px}
 .netSwitch{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;background:var(--field);color:var(--muted);font-weight:600}
 .netSwitch::before{content:"";display:block;width:25px;height:15px;flex:none;background:radial-gradient(circle at 7.5px 50%,white 5px,transparent 5.6px),#667781;border-radius:12px}
 .netSwitch[aria-checked=true]{background:var(--chosen);color:var(--link);border-color:var(--edge)}
+.netSwitch[data-disconnected=true]{background:var(--highlight);color:var(--caution)}
 .netSwitch[aria-checked=true]::before{background:radial-gradient(circle at 17.5px 50%,white 5px,transparent 5.6px),#32756b}
 #askEcho{color:var(--link);border-color:var(--edge);font-weight:650;background:var(--chosen)}
 #chat #netChat{flex:0 0 auto;width:auto;padding-inline:8px}
@@ -322,7 +323,7 @@ button .lineIcon{margin-right:.4em}
 #rail .deck{background:var(--deck);border-radius:22px;color:var(--deck-text)}
 #rail #lamp{color:var(--deck-muted);font-size:14px;letter-spacing:.04em}
 #rail #time{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-#rail #loadAudio,#rail #studyNow{background:var(--deck-key);color:var(--deck-text)}
+#rail #importFiles{background:var(--deck-key);color:var(--deck-text)}
 #rail .deck button{padding:10px 8px;border-radius:13px;min-height:48px}
 #rail .deck>button{grid-column:1/-1;color:#16372f;background:#d9f4e6;margin:0!important}
 #rail .deck>button[data-running=true]{background:#ffceaf}
@@ -338,14 +339,14 @@ button .lineIcon{margin-right:.4em}
 #panels #title{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 1px 12px;font-weight:500;font-size:18px}
 #title::placeholder{font-weight:400}
 #coursePick,#dictionary,.top select{min-height:48px}
-#panels #readAlong{background:var(--chosen);border-color:transparent;color:var(--link);font-size:15px}
+#panels #studyNow{background:var(--chosen);border-color:transparent;color:var(--link);font-size:15px}
 #latest,#tasks{margin:14px 0 0;border-top:1px solid var(--line);padding-top:12px}
 #tasks h3,#latest h3{margin:0;font-size:17px}
 #tasks label{display:flex;align-items:center;gap:.7em;min-height:44px}
 #tasks label:has(:checked) span{color:var(--muted);text-decoration:line-through}
 #tasks input{width:19px;height:19px;flex:none}
-#latest #seeAll,#recentRows button{background:none;border:0;color:var(--link)}
-#latest #seeAll{font-size:14px;padding:5px 0}
+#recentRows button{background:none;border:0;color:var(--link)}
+
 #recentRows{color:var(--muted);font-size:14px}
 #recentRows button{border-top:1px solid var(--soft);border-radius:0;display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 0}
 #recentRows button:hover{background:var(--soft)}
@@ -498,7 +499,7 @@ button .lineIcon{margin-right:.4em}
 .deck .appearance { position: absolute; top: 10px; right: 12px }
 #console, .deck { --focus: #b2e2ed }
 #console .appearance { padding-inline: 5px; min-width: 44px }
-#console button:not(#highlight,#pause,#finish), #rail #loadAudio, #rail #studyNow { box-shadow: inset 0 0 0 1px var(--deck-line) }
+#console button:not(#highlight,#pause,#finish), #rail #importFiles { box-shadow: inset 0 0 0 1px var(--deck-line) }
 #rail #history { border-color: transparent }
 #panels #title { background: transparent }
 input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, select { caret-color: var(--link) }
@@ -571,3 +572,82 @@ input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, sel
 #echoGuide h3{margin:1.1em 0 .25em}
 #guideCount{margin:.5em 0}
 #echoGuide .guideSearch input{min-width:100px}
+/* Shared importer, notebook options and compact header. */
+#rail #importFiles{border:1px solid var(--deck-line)}
+#rail #importFiles:hover{border-color:var(--deck-text)}
+#dialog:has(#importPanel){width:min(500px,94vw);padding:22px}
+#dialog:has(#importPanel)>.row{top:0;margin-bottom:14px}
+#dialog:has(#importPanel) h2{margin:0}
+#dropFiles{display:grid;width:100%;justify-items:center;gap:3px;padding:24px 12px;color:var(--link);background:var(--soft);border:1.5px dashed var(--edge);border-radius:15px}
+#dropFiles:hover,#dropFiles.dragging{background:var(--chosen);border-color:var(--action)}
+#dropFiles strong{font-size:18px}
+#dropFiles svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+#formats,#fileChoice{margin-top:14px}
+#formats div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+#formats div:last-child{border:none;padding-bottom:0}
+#fileName{display:block;overflow-wrap:anywhere}
+#importHint{font-size:15px;color:var(--muted);margin:6px 0 14px}
+#txtOptions{margin-bottom:16px}
+#txtOptions label{font-size:14px}
+#importDay{display:block;margin-top:4px;font-size:16px}
+#importProgress:not(:empty){margin-top:12px;color:var(--link);font-variant-numeric:tabular-nums}
+#importError:not(:empty){margin-top:12px;color:var(--warn)}
+#lessonOptions,#actionsMenu{border-block:0;margin:0;padding:0}
+#panels #lessonOptions summary,#panels #actionsMenu summary{font-size:16px;line-height:1.55;font-weight:500;padding:14px 0;color:var(--muted);border-top:1px solid var(--line)}
+#lessonOptions[open] summary,#actionsMenu[open] summary{margin:0}
+#lessonOptions .top select{min-width:0;text-overflow:ellipsis}
+#panels #studyNow{color:var(--link);background:var(--chosen);border-color:transparent}
+#meeting:empty,#status:empty,#flow:empty{display:none}
+#panels #latest{padding-top:16px}
+#panels #latest h3{margin-bottom:5px}
+#panels #titleRow{margin-bottom:18px!important}
+#courseLine{margin-bottom:18px}
+#rail header{flex-wrap:wrap}
+#rail header button{white-space:nowrap}
+@media(max-width:600px){
+ #rail header{gap:5px}
+ #rail header button{padding-inline:6px}
+ #dialog:has(#importPanel){padding:15px}
+ #dropFiles{padding:16px 8px}
+ #panels #titleRow,#courseLine{margin-bottom:12px!important}
+ #panels #lessonOptions summary,#panels #actionsMenu summary{padding:11px 0}
+ #rail .deck .row button{white-space:nowrap}
+ #rail .deck .row:has(#flag:not([hidden])){flex-wrap:wrap}
+}
+@media(pointer:coarse){#dropFiles small{display:none}}
+@media(orientation:landscape) and (max-height:540px){
+ #rail .deck .row{flex-wrap:wrap}
+ #rail .deck .row button{flex:1 0 auto}
+}
+
+#editor{border:none;padding:0;margin:0 0 18px}
+#editor #note{display:block;margin:0 0 10px;min-height:118px;line-height:1.65}
+#editor #page:not([hidden]){display:inline-block;margin-bottom:8px;overflow-wrap:anywhere}
+#editor .row{gap:7px}
+#editor #mobileCamera{display:none}
+@media(pointer:coarse){#editor #mobileCamera{display:inline-flex;align-items:center}#editor #camera{display:none}}
+#photoSetting{display:inline-flex;align-items:center;gap:6px;padding-bottom:10px}
+#photoSetting input{width:18px!important;height:18px}
+@media(max-width:520px){
+ #editor #note{min-height:88px}
+ #editor .row{display:grid;grid-template-columns:1fr 1fr 1fr 1.55fr;gap:5px}
+ #editor button,#editor .btn{justify-content:center;padding:6px 1px;font-size:14px;white-space:nowrap}
+ #editor svg{display:none}
+}
+
+/* Keep long transcripts easy to scan in either palette. */
+#editor #note, #feed .item, #dialog textarea { line-height:1.75; letter-spacing:.012em }
+#editor #note { padding:13px 15px }
+#panels #note:focus-visible, #dialog textarea:focus-visible { outline-width:2px; outline-offset:1px }
+#panels a, #dialog a { color:var(--link); text-underline-offset:.18em }
+#rail .deck .appearance { border-radius:10px }
+@media screen {
+  [data-theme=dark] #rail .deck>button, [data-theme=dark] #studio #room #pause { background:var(--chosen); color:var(--link) }
+  [data-theme=dark] #rail .deck>button[data-running=true] { background:var(--highlight); color:var(--caution) }
+  [data-theme=dark] #tools #highlight { background:#685732; color:#fff0d0 }
+}
+@media (min-width:900px) and (max-width:999px) and (min-height:541px) {
+  #rail header strong { display:none }
+  #rail header { gap:7px }
+  #rail header button { padding-inline:9px }
+}

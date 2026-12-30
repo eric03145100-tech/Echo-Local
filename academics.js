@@ -140,12 +140,12 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  }
  function paint(){
   const d=doc()
-  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'科目（錄完再選）':short(d.field))
+  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'選擇科目（選填）':short(d.field))
   $('coursePick').lastElementChild.textContent=d.course?advanced(d):d.campus?short(d.field):''
   $('coursePick').title=display(d)
   $('subject').parentElement.hidden=student()
   $('coursePick').parentElement.hidden=!student()
-  $('title').placeholder=d.course?d.course+' · 本次標題（選填）':'錄音標題（選填）'
+  $('title').placeholder=d.course?d.course+' · 本次標題（選填）':'筆記標題（選填）'
  }
  function state(d){
   let k=scope(d)
@@ -194,7 +194,7 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  function message(t){for(let id of ['lexState','learning'])if($(id))$(id).textContent=t}
  function status(){
   const web=network.get(scope(doc()))
-  message(!auto()?'自動補詞已暫停':!networkOn()?'目前離線，仍可使用已存詞彙。':web?.time?'上次更新 '+new Date(web.time).toLocaleDateString('zh-TW')+' · 已收錄 '+web.items.length+' 個網路詞彙':'聯網使用時每天自動檢查。')
+  message(!auto()?'自動補詞已暫停':!networkOn()?'目前離線，仍可使用已存詞彙。':web?.time?'上次更新 '+new Date(web.time).toLocaleDateString('zh-TW')+' · 已收錄 '+web.items.length+' 個網路詞彙':'連網使用時每天自動檢查。')
  }
  function schedule(ms=900){
   clearTimeout(scheduled)
@@ -215,7 +215,7 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  }
  async function fetchTerms(force=false){
   const d=subject(doc()),k=scope(d)
-  if(!networkOn()){status();return '聯網關閉，使用本機詞庫。'}
+  if(!networkOn()){status();return '連網關閉，使用本機詞庫。'}
   if(!force&&!auto())return '自動補詞已暫停。'
   if(blocked()){schedule(20000);return '錄音或處理中，稍後再更新。'}
   if(loading){if(loading!==k)schedule(5000);return '正在更新詞庫。'}
@@ -250,13 +250,13 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
   const d=doc(),v=state(d)
   modal('詞庫 · '+display(d),`<div id="vocab">
   <div class="row"><input id="newTerm" class="grow" aria-label="新詞" placeholder="輸入新詞，多個詞用逗號分開"><button id="saveTerm" class="primary">新增</button></div>
-  <div class="row" id="toggles"><label><input type="checkbox" id="autoTerms"> 聯網時自動補詞</label><button id="syncTerms">立即更新</button></div>
+  <div class="row" id="toggles"><label><input type="checkbox" id="autoTerms"> 連網時自動補詞</label><button id="syncTerms">立即更新</button></div>
   <p id="lexState" class="muted" role="status"></p>
   <details><summary>本次錄音與修正紀錄</summary><label>細分行業<select id="job"></select></label><label>僅這次使用，逗號分隔<textarea id="custom" rows="2"></textarea></label><button id="use">套用</button><div id="learn"></div></details>
   <div class="row"><input id="look" class="grow" type="search" aria-label="搜尋詞庫" placeholder="搜尋中文或英文"><select id="origin" aria-label="來源"><option value="">全部</option><option value="own">我新增的</option><option value="auto">自動加入</option><option value="base">內建</option></select></div>
   <small id="totalWords" role="status"></small><div id="list" class="results"></div>
   <details><summary>新詞從哪裡來？</summary><p>每門課分開保存。手記中的 #關鍵字、書名、引號用詞及重複詞會在本機累積，可從「自動加入」移除。關閉個人學習會停止從手記收詞。</p>
-  <p>開啟聯網後，使用時每日依內建主題從中文維基百科擷取相關條目名稱。只作術語提示，不會改寫原稿。關閉聯網會保留已下載的詞。</p><a href="./sources.html" target="_blank" rel="noopener">資料來源與授權</a></details></div>`)
+  <p>開啟連網後，使用時每日依內建主題從中文維基百科擷取相關條目名稱。只作術語提示，不會改寫原稿。關閉連網會保留已下載的詞。</p><a href="./sources.html" target="_blank" rel="noopener">資料來源與授權</a></details></div>`)
   $('job').parentElement.hidden=student()
   $('job').replaceChildren(new Option('不限',''),...data.industry[d.industry].items.map(x=>new Option(x,x)))
   $('job').value=d.job||'';$('custom').value=d.custom||''

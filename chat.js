@@ -142,7 +142,7 @@ export async function chat({terms,docs,current,get,put,filename,clock,template,f
    }
    if(/^(幫我|請)?(新增|建立|製作|生成).{0,8}(模板|範本)/.test(q))q='/新增模板 '+q
    let [,cmd,arg='']=q.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/)||[null,'提問',q]
-   if(cmd==='建立技能'){state={step:'name'};return show('技能創造器｜要用什麼斜線指令？例如「軍港評圖」。')}
+   if(cmd==='建立技能'){state={step:'name'};return show('技能創造器｜要用什麼斜線指令？例如「課後複習」。')}
    if(cmd==='技能'||q==='/')return show([...base,...skills.map(x=>x.name)].map(x=>'/'+x).join('　'))
    if(cmd==='刪除技能'){let name=arg.replace(/^\//,'');if(!skills.some(x=>x.name===name))return show('找不到此自訂技能。');if(confirm('移除 /'+name+'？')){skills=skills.filter(x=>x.name!==name);await put('commands5',skills);show('已移除。')}return}
    if(['範本','新增模板'].includes(cmd)){

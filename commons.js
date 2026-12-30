@@ -60,7 +60,7 @@ export function mountCommons({$,doc,save,blocked,say,anchor}){
  box.append(create('summary','找授權配圖'),create('small','搜尋會送出你輸入的關鍵字給 Wikimedia Commons。請勿輸入私人資料，使用前請核對原圖授權。'),form,status,out)
  anchor.after(box)
  let job
- const offline='聯網已關閉，請先開啟聯網。'
+ const offline='連網已關閉，請先開啟連網。'
  function refresh(){
   job?.abort();out.replaceChildren()
   query.disabled=submit.disabled=!networkOn()

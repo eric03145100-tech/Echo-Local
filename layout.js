@@ -4,14 +4,19 @@ const rail=document.createElement('div'),body=document.createElement('div'),tabs
 rail.id='rail';body.id='panels';tabs.id='tabs';tabs.setAttribute('aria-label','錄音與整理')
 main.append(rail,body)
 rail.append(main.querySelector('header'),main.querySelector('.deck'),el('syncState'),el('status'))
-const names=['首頁','筆記','教材','音檔','紀錄','講義']
-const panels=[setup,...columns.querySelectorAll('section')]
+const names=['筆記','教材','音檔','紀錄','講義']
+const [editor,...otherPanels]=columns.querySelectorAll('section')
+const panels=[setup,...otherPanels]
 const title=el('title').parentElement
-setup.append(title,main.querySelector('.top'),el('outline'))
+const options=document.createElement('details')
+options.id='lessonOptions'
+options.innerHTML='<summary>筆記設定</summary>'
+options.append(main.querySelector('.top'),el('outline'),el('photoSetting'))
+setup.append(title,editor,options)
 body.append(setup);title.id='titleRow'
 const subjectLine=document.createElement('div')
 subjectLine.id='courseLine'
-subjectLine.innerHTML='<button id="coursePick" aria-haspopup="dialog"><span>科目（錄完再選）</span><small></small></button>'
+subjectLine.innerHTML='<button id="coursePick" aria-haspopup="dialog"><span>選擇科目（選填）</span><small></small></button>'
 subjectLine.append(el('dictionary'))
 setup.insertBefore(subjectLine,title.nextSibling)
 const more=setup.appendChild(document.createElement('details'))
@@ -24,7 +29,7 @@ accounts.id='myAccounts';accounts.textContent='連結 AI 帳號';accounts.onclic
 const simple=aiBar.appendChild(document.createElement('a'))
 simple.textContent='輕量版';simple.href='./lite.html'
 const downloads=aiBar.appendChild(document.createElement('a'))
-downloads.textContent='下載軟體 ↗';downloads.href='https://github.com/eric03145100-tech/Echo-Local/releases';downloads.rel='noopener noreferrer';downloads.target='_blank'
+downloads.textContent='下載軟體';downloads.href='https://github.com/eric03145100-tech/Echo-Local/releases';downloads.rel='noopener noreferrer';downloads.target='_blank'
 el('recommend').hidden=true
 const alt=document.createElement('div');alt.id='otherDict'
 setup.insertBefore(alt,more)
@@ -39,7 +44,7 @@ names.forEach((name,i)=>{
  let b=document.createElement('button');b.textContent=name;b.onclick=()=>pick(i);tabs.append(b)
 })
 pick(0)
-window.echoPanel=pick
+window.echoPanel=i=>pick(i>0?i-1:0)
 const resize=()=>{
  const v=window.visualViewport
  if(v&&v.scale===1)document.documentElement.style.setProperty('--usable',Math.floor(v.height)+'px')
