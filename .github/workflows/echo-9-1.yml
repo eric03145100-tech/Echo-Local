@@ -1,0 +1,38 @@
+name: Publish Echo Local 9.1
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'eric03145100-tech/Echo-Local' && (github.event.release.tag_name == 'v9.1.0' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify the public source and prepare the Pages branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! test -e web/index.html; then
+            archive="$RUNNER_TEMP/EchoLocal-9.1-Web-Source.zip"
+            curl --fail --location --retry 4 --retry-all-errors --output "$archive" 'https://github.com/eric03145100-tech/Echo-Local/releases/download/v9.1.0/EchoLocal-9.1-Web-Source.zip'
+            echo "c2e5b056a507dd6d04dbd992b534f3e8a78960c3b2e1e5d020f4c99ef9b0958a  $archive" | sha256sum -c -
+            unzip -oq "$archive" -x '.github/*'
+            sed -i '2i\n[開啟網頁版](https://eric03145100-tech.github.io/Echo-Local/) · [下載軟體與 SHA-256 校驗檔](https://github.com/eric03145100-tech/Echo-Local/releases/tag/v9.1.0)' README.md
+            touch web/.nojekyll
+            git add README.md .gitignore web Echo-iOS android tests main.go background.go cache.py desktop.sh record.ps1 record.jxa
+            git commit -m 'Publish verified Echo Local 9.1 sources and local models'
+            git push origin HEAD:main
+          fi
+          test -s web/index.html
+          test -s web/sw.js
+          tree=$(git subtree split --prefix web HEAD)
+          git push origin "$tree:refs/heads/gh-pages"
