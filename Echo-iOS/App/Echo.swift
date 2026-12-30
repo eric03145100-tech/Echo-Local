@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import Speech
 import UIKit
 import Combine
 #if canImport(FoundationModels)
@@ -427,6 +428,7 @@ private struct LectureReview: View {
     let audit: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var editingLabels = false
+    @State private var transcribing = false
     @State private var labels = EchoLabels()
     @State private var player: AVAudioPlayer?
     @State private var position: Double = 0
@@ -502,6 +504,13 @@ private struct LectureReview: View {
                 if !errorText.isEmpty { Text(errorText).foregroundColor(.red) }
                 Section { controls }
                 Section {
+                    Button("在裝置上轉寫錄音") {
+                        player?.pause()
+                        playing = false
+                        transcribing = true
+                    }.disabled(player == nil)
+                }
+                Section {
                     if !labels.summary.isEmpty { Text(labels.summary) }
                     Button("編輯分類與標籤") { editingLabels = true }
                 }
@@ -541,6 +550,9 @@ private struct LectureReview: View {
         .sheet(isPresented: $editingLabels, onDismiss: { labels = EchoLabels.read(lecture.url) }) {
             EchoLabelEditor(url: lecture.url)
         }
+        .sheet(isPresented: $transcribing) {
+            LocalTranscript(url: lecture.url)
+        }
         .onAppear { labels = lecture.labels; load() }
         .onReceive(ticker) { _ in
             guard playing, let audio = player else { return }
@@ -556,6 +568,136 @@ private struct LectureReview: View {
     }
 }
 
+
+// A single, explicit file request. Invalidate callbacks even while permission is pending.
+@MainActor private final class FileSpeech: ObservableObject {
+    @Published private(set) var text = ""
+    @Published private(set) var status = ""
+    @Published private(set) var running = false
+    private var recognizer: SFSpeechRecognizer?
+    private var task: SFSpeechRecognitionTask?
+    private var generation = UUID()
+
+    func stop(_ message: String = "已取消。") {
+        generation = UUID()
+        task?.cancel()
+        task = nil
+        recognizer = nil
+        running = false
+        status = message
+    }
+
+    func start(url: URL, language: String) {
+        guard !running, url.isFileURL, url.pathExtension.lowercased() == "m4a",
+              FileManager.default.isReadableFile(atPath: url.path) else {
+            status = "無法開啟已儲存的錄音。"
+            return
+        }
+        generation = UUID()
+        let token = generation
+        text = ""
+        running = true
+        status = "正在確認語音辨識權限。"
+        SFSpeechRecognizer.requestAuthorization { [weak self] permission in
+            Task { @MainActor in
+                guard let self = self, self.generation == token else { return }
+                guard permission == .authorized else {
+                    self.stop("未獲語音辨識權限，請確認系統設定。")
+                    return
+                }
+                guard let engine = SFSpeechRecognizer(locale: Locale(identifier: language)),
+                      engine.supportsOnDeviceRecognition, engine.isAvailable else {
+                    self.stop("此語言的裝置端辨識暫不可用，未改用雲端。")
+                    return
+                }
+                let request = SFSpeechURLRecognitionRequest(url: url)
+                request.requiresOnDeviceRecognition = true
+                request.shouldReportPartialResults = true
+                self.recognizer = engine
+                self.status = "正在裝置上轉寫，請保持此畫面開啟。"
+                self.task = engine.recognitionTask(with: request) { [weak self] result, error in
+                    let value = result?.bestTranscription.formattedString ?? ""
+                    let done = result?.isFinal == true
+                    let failed = error != nil
+                    Task { @MainActor in
+                        guard let self = self, self.generation == token else { return }
+                        if !value.isEmpty { self.text = value }
+                        if failed {
+                            self.stop(self.text.isEmpty ? "無法轉寫，請確認語言或稍後重試。" : "辨識中斷，僅顯示部分初稿。")
+                        } else if done {
+                            self.stop(value.isEmpty ? "未辨識出清楚的語音。" : "初稿已產生，請回聽確認內容與完整性。")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct LocalTranscript: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var speech = FileSpeech()
+    @State private var languages: [String] = []
+    @State private var selection = ""
+
+    private func label(_ id: String) -> String {
+        Locale.current.localizedString(forIdentifier: id) ?? id
+    }
+
+    private func loadLanguages() {
+        guard languages.isEmpty else { return }
+        languages = SFSpeechRecognizer.supportedLocales().filter { locale in
+            SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition == true
+        }.map(\.identifier).sorted { label($0).localizedStandardCompare(label($1)) == .orderedAscending }
+        selection = languages.first { $0 == Locale.current.identifier }
+            ?? languages.first { $0.hasPrefix("zh") && $0.hasSuffix("TW") }
+            ?? languages.first ?? ""
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if languages.isEmpty {
+                        Text("此裝置目前沒有可用的本機辨識語言。")
+                    } else {
+                        Picker("錄音語言", selection: $selection) {
+                            ForEach(languages, id: \.self) { id in Text(label(id)).tag(id) }
+                        }.disabled(speech.running)
+                        if speech.running {
+                            ProgressView()
+                            Button("取消轉寫") { speech.stop() }
+                        } else {
+                            Button("開始本機轉寫") { speech.start(url: url, language: selection) }
+                                .disabled(selection.isEmpty)
+                        }
+                    }
+                    if !speech.status.isEmpty { Text(speech.status) }
+                    Text("只讀取這個音檔，不使用雲端。長錄音可能只辨識部分內容。關閉前請複製或分享初稿，原音與筆記不會變動。")
+                        .font(.footnote).foregroundColor(.secondary)
+                }
+                if !speech.text.isEmpty {
+                    Section("轉寫初稿") {
+                        Text(verbatim: speech.text).textSelection(.enabled)
+                        ShareLink("分享文字", item: speech.text)
+                    }
+                }
+                if let web = URL(string: "https://eric03145100-tech.github.io/Echo-Local/?audio=open") {
+                    Section("找不到需要的語言？") {
+                        Text("回到回聽頁匯出錄音，再到網頁自行匯入。開啟連結不會傳送音檔。").font(.footnote)
+                        Link("開啟 Echo 網頁版", destination: web)
+                    }
+                }
+            }
+            .navigationTitle("本機轉寫")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .onAppear { loadLanguages() }
+            .onDisappear { speech.stop() }
+        }
+    }
+}
 
 // The audio is saved before any labels are requested. Existing files need no migration.
 struct EchoLabels: Codable {
