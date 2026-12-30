@@ -1,3 +1,5 @@
+import {diagram} from './diagram.js'
+import {usable,topics,figures} from './lesson.js'
 import {Document,Paragraph,TextRun,HeadingLevel,ImageRun,Packer,jsPDF} from './vendor.js'
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')
 const patterns={
@@ -37,57 +39,116 @@ export function sections(kind,rows){
 }
 function blocks(s,review,{priority,clock,learned}){
  const rows=s.events.slice().sort((a,b)=>(a.t??-1)-(b.t??-1)),out=[],h=t=>out.push(['h',t]),p=t=>out.push(['p',String(t)])
- const tag=e=>'['+clock(e.t)+'] '+(e.star?'★ ':'')+(e.label||e.kind)+'　'
+ const index=new Map(rows.map((e,i)=>[e,String(i+1).padStart(2,'0')]))
+ const source=e=>(Number.isFinite(e.t)?clock(e.t):'紀錄')+' · #'+index.get(e)
+ const tag=e=>(Number.isFinite(e.t)?'['+clock(e.t)+'] ':'')+'#'+index.get(e)+' '+(e.star?'★ ':'')+(e.label||e.kind)+'　'
  const kind=review?'考前複習':s.template
- out.push(['title',s.title||kind]);p(s.role+'　／　'+kind+'　'+(s.job||''))
- p('音訊 '+clock(s.length)+'　·　'+rows.length+' 筆紀錄　·　'+rows.filter(e=>e.asset).length+' 筆教材與圖像')
- p('原句分類僅供查找。初稿與圖片辨識可能有誤，未記錄的內容一律未知。')
+ const content=rows.filter(usable)
  const voice=rows.filter(e=>e.kind==='錄音初稿'||e.kind==='精轉')
- if(s.failed||s.parts&&!voice.length||rows.some(e=>e.unknown||e.kind==='未讀取'))p('注意：音訊或附件有未確認項目。請查看末尾核對清單。')
- h('01　重點索引')
- const highlights=rows.filter(priority)
- if(!highlights.length)p('不清楚')
- for(let e of highlights.slice(0,30))p(tag(e)+e.text.slice(0,210)+(e.text.length>210?'…':''))
- if(highlights.length>30)p('其他重點見完整時間軸。')
- h('02　'+kind+' · 原文整理')
- for(let [name,found] of sections(kind,rows)){
- out.push(['sub',name]);if(!found.length)p('不清楚')
- for(let e of found.slice(0,12))p(tag(e)+e.text.slice(0,380)+(e.text.length>380?'…':''))
+ const highlights=content.filter(priority)
+ out.push(['title',s.title||s.course||kind])
+ p([s.course,kind,'錄音 '+clock(s.length),rows.length+' 筆紀錄'].filter(Boolean).join('　·　'))
+ p('每筆資料以 # 編號連回文末原始紀錄。語音初稿、圖片辨識和 AI 草稿仍需核對。')
+ if(s.failed||s.parts&&!voice.length||rows.some(e=>e.unknown||e.kind==='未讀取'))p('本堂有尚未確認的內容，請參閱末尾核對清單。')
+ h('01　課堂導讀')
+ const pics=rows.filter(e=>e.img&&e.kind==='授權配圖')
+ const cats=topics(content)
+ if(!cats.length)p('缺少可整理的文字，課堂內容不清楚。請核對附件或補充筆記。')
+ for(const [title,items] of cats){
+  const e=items.find(e=>e.star)||items[0]
+  out.push(['sub',title+'　·　'+items.length+' 筆'])
+  p(tag(e)+e.text.slice(0,340)+(e.text.length>340?'…':''))
  }
- h('03　概念關聯與自我測驗')
+ const tasks=content.filter(e=>e.task||/繳交|截止|期限|下週|考試|待辦/.test(e.text))
+ if(tasks.length){
+  out.push(['sub','作業、期限與提醒'])
+  for(const e of tasks)p(tag(e)+(e.task?(e.done?'已完成　':'待完成　'):'')+e.text)
+ }
+ const charts=figures(content,s.title||s.course,source,kind)
+ if(charts.length||pics.length){
+  h('02　圖解與參考資料')
+  let n=0
+  for(const f of charts){
+   const caption='圖 '+(++n)+'　'+f.name+'　·　'+f.caption
+   out.push(['img',diagram(f.type,f.nodes),caption])
+   p(caption)
+   if(f.type==='steps')for(const node of f.nodes)p(node.title+'　'+node.detail)
+  }
+  for(const e of pics){
+   out.push(['img',e.img,e.caption||e.label])
+   p('圖 '+(++n)+'　外部參考配圖　·　'+(e.caption||e.label||'')+'（#'+index.get(e)+'）')
+   p(e.text||'來源不清楚')
+  }
+ }
+ h((charts.length||pics.length?'03':'02')+'　'+kind+' · 逐項整理')
+ const grouped=sections(kind,content),used=new Set()
+ const full=(name,found)=>{
+  out.push(['sub',name])
+  if(!found.length)p('沒有對應紀錄，內容不清楚。')
+  for(const e of found){
+   if(used.has(e)){p('另見 '+source(e));continue}
+   used.add(e)
+   p(tag(e)+e.text)
+  }
+ }
+ for(const [name,found] of grouped)full(name,found)
+ for(const [name,a] of cats){const rest=a.filter(e=>!used.has(e));if(rest.length)full('補充 · '+name,rest)}
+ const terms=new Map()
+ for(const e of content){
+  const matches=e.text.matchAll(/(?:^|[。！？；\n])([^，。!?！？；：\s]{2,10}?)(?:指的是|是指|稱為|的定義是)/gu)
+  for(const [,word] of matches){
+   if(!terms.has(word))terms.set(word,new Set())
+   terms.get(word).add(e)
+  }
+ }
+ for(const e of content)for(const word of (e.hits||[])){
+  if(typeof word!=='string'||word.length<2||['報告','作業','期末','期中','例如','定義','老師','注意'].includes(word)||!e.text.includes(word))continue
+  if(!terms.has(word))terms.set(word,new Set())
+  terms.get(word).add(e)
+ }
+ if(terms.size){
+  out.push(['sub','名詞索引與課堂用法'])
+  for(const [word,set] of [...terms].sort((a,b)=>b[1].size-a[1].size).slice(0,35)){
+   const a=[...set],e=a[0],at=e.text.indexOf(word),line=e.text.slice(Math.max(0,at-34),at+word.length+62)
+   p(word+'　·　'+a.slice(0,4).map(source).join('、')+'\n'+(at>34?'…':'')+line+(at+word.length+62<e.text.length?'…':''))
+  }
+ }
+ const num=n=>String(n+(charts.length||pics.length?1:0)).padStart(2,'0')
+ h(num(3)+'　概念關聯與自我測驗')
  let seen=new Set(),qs=0
- for(let e of [...highlights,...rows]){
- let key=(e.hits||[]).find(w=>!seen.has(w))
+ for(let e of [...highlights,...content]){
+ let key=[...terms.keys()].find(w=>terms.get(w).has(e)&&!seen.has(w))
  if(!key||!e.text)continue;seen.add(key);qs++
- out.push(['sub',qs+'　'+key+' → '+(e.label||e.kind)+' → '+clock(e.t)])
+ out.push(['sub',qs+'　'+key+' → '+(e.label||e.kind)+' → '+source(e)])
  p('練習題（依原文挖空）　'+e.text.slice(Math.max(0,e.text.indexOf(key)-45),Math.max(0,e.text.indexOf(key))+90).replaceAll(key,'＿＿＿'))
  p('對照答案　'+key)
  if(qs>=20)break
  }
  if(!qs){
- for(let e of rows.filter(e=>e.text&&!e.unknown).slice(0,5)){p('自我練習　回想 '+clock(e.t)+' 記錄了什麼？');p('原文對照　'+e.text.slice(0,240))}
+ for(let e of content.slice(0,5)){p('自我練習　回想 '+clock(e.t)+' 記錄了什麼？');p('原文對照　'+e.text.slice(0,240))}
  }
- h('04　完整時間軸與附件')
+ h(num(4)+'　完整時間軸與附件')
  for(let e of rows){
- out.push(['sub',tag(e)+(e.ocr?' · '+e.ocr:'')]);if(e.img)out.push(['img',e.img])
+ out.push(['sub',tag(e)+(e.ocr?' · '+e.ocr:'')]);if(e.img&&e.kind!=='授權配圖')out.push(['img',e.img,e.label||e.kind])
  if(e.text)p(e.text)
+ if(e.task)p(e.done?'已完成':'待完成')
  if(e.original!=null&&e.original!==e.text)p('修正前　'+e.original)
  }
- h('05　核對清單')
+ h(num(5)+'　核對清單')
  let gaps=[],last=0
  for(let e of voice){if(e.t>last+2)gaps.push([last,e.t]);last=Math.max(last,e.end||e.t)}
  if(s.length>last+2)gaps.push([last,s.length])
  for(let [a,b] of gaps)p('無逐字稿時間　'+clock(a)+' – '+clock(b)+'（可能為靜音或未辨識）')
  for(let e of rows.filter(e=>e.unknown||e.kind==='未讀取'||e.ocr))p(tag(e)+(e.ocr||'請回查原始資料'))
  p('逐字稿共 '+voice.length+' 段。未自動核實內容是否完整。照片、板書和專名請對照原件。')
- return out
+ return out.filter(([kind,t])=>kind!=='img'||/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(t))
 }
 export async function publish(s,review,api,emit){
  const items=blocks(s,review,api)
- let html='<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{max-width:850px;margin:5% auto;padding:0 5%;font:17px/1.75 system-ui;color:#193c42}h2{color:#107469;border-top:2px solid;padding-top:14px}h3{font-size:17px;color:#805523}img{max-width:100%;max-height:75vh}p{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid} @media print{aside{display:none}}nav{display:flex;flex-wrap:wrap;gap:12px}a{color:#075a54}audio{max-width:100%}h1,h2{overflow-wrap:anywhere}@media print{nav,input,audio{display:none}img{break-inside:avoid}p{orphans:3;widows:3}}</style><aside>選擇原音回聽 <input type=file id=f accept="audio/*"><audio controls id=a></audio></aside>'
+ let html='<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{max-width:850px;margin:5% auto;padding:0 5%;font:17px/1.75 system-ui;color:#193c42}h2{color:#107469;border-top:2px solid;padding-top:14px}h3{font-size:17px;color:#805523}img{max-width:100%;height:auto;display:block;margin:24px auto 8px}img+p{font-size:15px;color:#386156}button{font:inherit;color:#096655;background:#edf5ef;border:none;cursor:pointer}p{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid} @media print{aside{display:none}}nav{display:flex;flex-wrap:wrap;gap:12px}a{color:#075a54}audio{max-width:100%}h1,h2{overflow-wrap:anywhere}@media print{nav,input,audio{display:none}img{break-inside:avoid}p{orphans:3;widows:3}}</style><aside>選擇原音回聽 <input type=file id=f accept="audio/*"><audio controls id=a></audio></aside>'
  let idx=0
  html+='<nav aria-label="章節">'+items.filter(([k])=>k==='h').map(([,t],i)=>'<a href="#part'+i+'">'+esc(t)+'</a>').join(' ')+'</nav>'
- for(let [type,t] of items){let tag={title:'h1',h:'h2',sub:'h3',p:'p'}[type];html+=type==='img'?'<img src="'+t+'">':'<'+tag+(type==='h'?' id="part'+idx+++'"':'')+'>'+esc(t).replace(/^\[(\d\d):(\d\d):(\d\d)\]/,(_,h,m,z)=>'<button onclick="a.currentTime='+(3600*h+60*m+Number(z))+';a.play()">'+h+':'+m+':'+z+'</button>')+'</'+tag+'>'}
+ for(let [type,t,alt] of items){let tag={title:'h1',h:'h2',sub:'h3',p:'p'}[type];html+=type==='img'?'<img loading="lazy" alt="'+esc(alt||'課堂附件')+'" src="'+esc(t)+'">':'<'+tag+(type==='h'?' id="part'+idx+++'"':'')+'>'+esc(t).replace(/^\[(\d\d):(\d\d):(\d\d)\]/,(_,h,m,z)=>'<button onclick="a.currentTime='+(3600*h+60*m+Number(z))+';a.play()">'+h+':'+m+':'+z+'</button>')+'</'+tag+'>'}
  html+='<script>f.onchange=()=>a.src=URL.createObjectURL(f.files[0])</script></html>'
  emit('html',new Blob([html],{type:'text/html;charset=utf-8'}))
  let children=[],pdf=new jsPDF({unit:'pt',format:'a4',compress:true}),can=document.createElement('canvas')
@@ -99,14 +160,15 @@ export async function publish(s,review,api,emit){
  for(let [kind,t] of items){
  if(kind==='img'){
  let im=new Image();im.src=t;await im.decode();let k=Math.min(1050/im.width,1120/im.height),w=Math.round(k*im.width),h=Math.round(k*im.height)
- need(h);g.drawImage(im,88,y,w,h);y+=h+22
- children.push(new Paragraph({children:[new ImageRun({data:Uint8Array.from(atob(t.split(',')[1]),c=>c.charCodeAt(0)),type:'jpg',transformation:{width:Math.round(w*.52),height:Math.round(h*.52)}})]}));continue
+ need(h+136);g.drawImage(im,Math.round((1240-w)/2),y-12,w,h);y+=h+32
+ children.push(new Paragraph({children:[new ImageRun({data:Uint8Array.from(atob(t.split(',')[1]),c=>c.charCodeAt(0)),type:t.startsWith('data:image/png')?'png':'jpg',transformation:{width:Math.round(w*.52),height:Math.round(h*.52)}})]}));continue
  }
  let size={p:27,title:50,h:36,sub:29}[kind],color={p:'1D373D',title:'12363C',h:'116B5D',sub:'795825'}[kind]
+ if(kind==='h'||kind==='sub')need(kind==='h'&&t.includes('圖解與參考資料')?965:142)
  for(let para of t.split('\n')){
  children.push(new Paragraph({spacing:{before:kind==='h'?250:40,after:110},keepNext:kind==='h'||kind==='sub',children:[new TextRun({text:para.replace(/[\x00-\x08\x0B-\x1F]/g,''),size:Math.round(size*.85),font:'Microsoft JhengHei',bold:kind!=='p',color})]}))
  let font=(kind==='p'?'':'bold ')+size+'px sans-serif',line='',width=0
- function write(){need(size*1.5);g.fillStyle='#'+color;g.font=font;g.fillText(line,88,y);y+=size*1.52;line='';width=0}
+ function write(){need(size*1.5);g.fillStyle='#'+color;g.font=font;g.fillText(line,88,y,1060);y+=size*1.52;line='';width=0}
  g.font=font
  for(let ch of para){let m=g.measureText(ch).width;if(width+m>1050)write();line+=ch;width+=m}write();y+=10
  }

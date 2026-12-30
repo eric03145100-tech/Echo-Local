@@ -308,3 +308,143 @@ header{margin:0 0 10px;padding:0 0 8px;gap:8px}
 #actionsMenu details p{font-size:14px}
 #picker .row:last-child{flex-wrap:wrap}
 #otherDict button{margin-right:8px}
+
+/* The rail stays within reach while reading an individual notebook. */
+body{background:#f6f6f0;color:#173c38;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+:root{accent-color:#0f6859}
+[hidden]{display:none!important}
+.lineIcon{display:inline-block;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:1.26em;height:1.26em}
+button .lineIcon{margin-right:.4em}
+#rail .logo{display:flex;align-items:center;color:#143b35;letter-spacing:-1.5px}
+#rail .logo .lineIcon{width:1em;height:1.24em;margin-right:.16em;stroke-width:2.4;color:#147664}
+#rail header strong{font-size:14px;color:#546860;font-weight:500}
+#rail header button,#panels button,#tabs button{border-radius:10px}
+#rail header button{font-size:15px;padding:7px 13px}
+#rail header{flex-wrap:nowrap}
+#rail #history{background:#123f39}
+#rail #askEcho{background:#e0f1e6;color:#0f5e50;border-color:transparent;font-weight:650}
+#rail button#new,#rail #cloud{background:none}
+#rail .deck{background:#103934;border-radius:22px;color:#fffdf5}
+#rail #lamp{color:#a9dcc7;font-size:14px;letter-spacing:.04em}
+#rail #time{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+#rail #rec{background:#ff8361;color:#291610;font-weight:700}
+#rail #loadAudio,#rail #studyNow{background:#27534c;color:white}
+#rail .deck button{padding:10px 8px;border-radius:13px;min-height:48px}
+#rail .deck>button{grid-column:1/-1;color:#16372f;background:#d9f4e6;margin:0!important}
+#rail .deck>button[data-running=true]{background:#ffceaf}
+#rail .hint{color:#4a665d;background:transparent;padding:2px 0;font-size:13px;line-height:1.55}
+#rail #syncState:empty{display:none}
+#tabs{gap:2px;margin:0}
+#tabs button{color:#526961;font-weight:500}
+#tabs button .lineIcon{margin-right:6px;vertical-align:-.25em}
+#tabs button[aria-pressed=true]{color:#114f42;background:#dcece2;font-weight:700}
+#panels>section{border-color:#e0e4da;border-radius:21px}
+#panels .studyTitle{margin:0 0 12px!important}
+#panels .studyTitle h2{font-size:22px;margin:0;letter-spacing:.02em}
+#panels #title{border:0;border-bottom:1px solid #d8e1d9;border-radius:0;padding:6px 1px 12px;font-weight:500;font-size:18px}
+#title::placeholder{color:#637870;font-weight:400}
+#coursePick,#dictionary,.top select{min-height:48px}
+#panels #readAlong{background:#e0f1e6;border-color:transparent;color:#104e40;font-size:15px}
+#latest,#tasks{margin:14px 0 0;border-top:1px solid #dfe6e0;padding-top:12px}
+#tasks h3,#latest h3{margin:0;font-size:17px}
+#tasks label{display:flex;align-items:center;gap:.7em;min-height:44px}
+#tasks label:has(:checked) span{color:#607369;text-decoration:line-through}
+#tasks input{width:19px;height:19px;flex:none}
+#latest #seeAll,#recentRows button{background:none;border:0;color:#126352}
+#latest #seeAll{font-size:14px;padding:5px 0}
+#recentRows{color:#587067;font-size:14px}
+#recentRows button{border-top:1px solid #edf0ec;border-radius:0;display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 0}
+#recentRows button:hover{background:#f2f7f3}
+#recentRows strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#183d37;font-size:16px;font-weight:550}
+#recentRows small{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+#recentRows .lineIcon{flex:none;margin:0}
+#recentRows span{font-size:21px}
+#panels #actionsMenu summary{font-weight:550}
+#studio #room #console{background:#103934}
+#studio #room #pause{background:#e3f5e8}
+#studio #room #finish{background:#ff896c}
+@media(min-width:900px) and (min-height:541px){
+ main{display:grid;grid-template-columns:minmax(308px,34%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:18px 30px;max-width:1230px;padding-inline:clamp(18px,3vw,46px);padding-top:clamp(14px,3vh,34px)}
+ #rail{display:contents}
+ #rail header{grid-column:1/-1;grid-row:1;gap:10px;margin:0;padding-bottom:18px}
+ #rail header .logo{font-size:34px}
+ #panels{grid-column:2;grid-row:2;gap:12px}
+ #station{grid-column:1;grid-row:2;overflow:auto;min-width:0}
+ #rail .deck{display:flex;flex-direction:column;text-align:center;align-items:stretch;gap:clamp(14px,3.2vh,32px);padding:clamp(24px,3vw,36px) 22px 23px}
+ #rail #time{font-size:clamp(40px,3.65vw,50px)}
+ #rail #lamp{font-size:15px}
+ #rail .deck .row{flex-wrap:wrap;justify-content:center}
+ #rail .deck .row button{flex:none;width:100%;min-height:50px;font-size:16px}
+ #rail .deck .row #rec{font-size:18px}
+ #rail .hint{padding:8px 5px;max-height:7em;font-size:14px}
+ #rail #wave{height:80px}
+ #panels>section{padding:clamp(24px,2.6vw,40px)}
+ #tabs button{font-size:15px;padding:8px 0}
+ #panels .studyTitle h2{font-size:25px}
+ #panels #latest{margin-top:20px}
+}
+@media(max-width:899px) and (min-height:541px){
+ #panels{gap:6px}
+ #tabs{order:2;background:#f6f6f0;margin:0}
+ #tabs button{font-size:13px;min-width:0;padding:4px 0;font-weight:550}
+ #tabs button .lineIcon{display:block;width:21px;height:21px;margin:1px auto 3px}
+ #rail header{border-bottom:0;padding:0;margin:0 0 8px;gap:5px}
+ #rail header button{font-size:14px;padding:5px 9px}
+ #rail #history svg{display:none}
+ #rail .deck{padding:14px 16px;gap:10px;grid-template-columns:auto minmax(0,1fr)}
+ #rail .deck .row{grid-column:1/-1;flex-wrap:nowrap}
+ #rail .deck .row button{flex:1;font-size:16px;min-height:46px;padding:6px 4px}
+ #rail .deck .row #rec{flex:1.27}
+ #rail #time{font-size:28px}
+ #rail #wave{height:54px}
+ #rail .hint{margin-top:4px;max-height:3.35em}
+ #panels>section{padding:16px}
+ #panels .studyTitle h2{font-size:19px}
+ #panels .studyTitle{margin-bottom:6px!important}
+ #panels #title{font-size:16px}
+ #panels .top{margin:8px 0 0}
+ #panels #outline{margin:8px 0}
+ #panels #actionsMenu{margin-top:8px}
+ #panels #latest{margin-top:5px;padding-top:3px}
+ #panels #latest .row{margin-bottom:0!important}
+ #panels #tasks{margin-top:8px}
+ main{gap:6px}
+}
+@media(max-width:600px) and (min-height:541px){
+ #rail header button#cloud{width:44px;height:42px;min-width:44px;font-size:0;padding:7px 3px}
+ #rail #cloud:after{content:'備份';font-size:14px}
+ #rail #cloud .lineIcon{font-size:18px;margin:0}
+ #rail header button#new{font-size:20px;width:38px;min-width:38px;padding:0}
+ #rail #new span{display:none}
+ #rail header .logo{font-size:24px}
+ #rail header strong{display:none}
+ #rail .logo .lineIcon{display:none}
+ #rail header{justify-content:space-between}
+ #rail .netSwitch{font-size:13px}
+}
+@media(max-width:370px) and (min-height:541px){
+ #rail header button{padding-inline:6px}
+ #panels>section{padding:12px}
+ #rail .deck{gap:5px;padding:9px 12px}
+ #rail #time{font-size:23px}
+ #rail #wave{height:40px}
+ #rail .deck .row button{font-size:15px}
+ #rail .hint{font-size:12px}
+}
+@media(max-height:540px){
+ #tabs .lineIcon,#rail #history svg,#rail #cloud svg,#rail .deck .lineIcon{display:none}
+ #rail .deck{border-radius:13px}
+ #rail #station{min-height:0;overflow:auto;flex:1}
+ #rail .deck .row button{min-height:40px}
+ #panels .studyTitle h2{font-size:18px}
+ #panels>section{border-radius:12px}
+}
+.bookHint,#commonsSearch{font-size:14px;color:#49635d;line-height:1.7}
+#commonsSearch{margin:8px 0 12px;padding:0 0 8px;border-bottom:1px solid #dce5df}
+#commonsSearch form{margin-top:8px}
+#commonsSearch summary{color:#0c6357;font-weight:650;min-height:42px;line-height:42px}
+#commonsSearch p:empty{display:none}
+#commonsSearch input{font-size:16px}
+#downloads:has(a){margin:12px 0 0;gap:7px}
+#downloads a{color:#105e50;overflow-wrap:anywhere}
+#downloads a[target]{background:#144f45;color:white}
