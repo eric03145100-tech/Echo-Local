@@ -15,6 +15,7 @@ const paths={
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" class="lineIcon"><path d="'+paths[k]+'"/></svg>'
 export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock,say,render,event}){
  $('fallbackLink')?.remove()
+ if(new URLSearchParams(location.search).get('audio')==='open')window.echoPanel(3)
  if(new URLSearchParams(location.search).get('models')==='open'){
   import('./models.js').then(({settings})=>settings('local'))
  }
@@ -27,7 +28,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
  $('new').title='新建錄音或筆記'
  $('cloud').title='儲存與備份'
  for(const b of $('tabs').children)b.insertAdjacentHTML('afterbegin',icon(b.textContent))
- deck.insertAdjacentHTML('beforeend','<button id="loadAudio">'+icon('匯入')+'匯入音檔</button><button id="studyNow">'+icon('複習')+'複習</button>')
+ deck.insertAdjacentHTML('beforeend','<button id="loadAudio">'+icon('匯入')+'匯入影音</button><button id="studyNow">'+icon('複習')+'複習</button>')
  $('loadAudio').onclick=()=>{if(blocked())return say('請先等候目前操作完成。');$('audiofile').click()}
  $('title').placeholder='這堂課叫什麼？可稍後填寫'
  setup.insertAdjacentHTML('afterbegin','<div class="row studyTitle"><h2 class="grow" id="lessonHead">新筆記</h2></div>')
@@ -71,7 +72,7 @@ export function home({$,get,keys,doc,load,save,blocked,active,filename,day,clock
    }
    rows.append(b)
   }
-  if(!docs.length)rows.textContent='開始錄音或匯入音檔後，就能在這裡接著聽。'
+  if(!docs.length)rows.textContent='開始錄音或匯入影音後，就能在這裡接著聽。'
  }
  let opening=false
  async function init(){

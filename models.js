@@ -208,7 +208,7 @@ async function local(prompt,general,classify=false){
    signal.throwIfAborted()
    const result=await generate(m,file,prompt,general,signal,text=>status.textContent=text,classify)
    if(signal.aborted)return {log:['已停止生成。']}
-   if(result.answer&&globalThis.OpenCC)result.answer=OpenCC.Converter({from:'cn',to:'tw'})(result.answer)
+   if(result.answer&&globalThis.OpenCC&&!/[ぁ-ヿ가-힣]/u.test(result.answer))result.answer=OpenCC.Converter({from:'cn',to:'tw'})(result.answer)
    return result
   }catch(e){return {log:[signal.aborted?'已停止生成。':/^[\u3400-\u9fff]/.test(e.message)?e.message:'裝置無法完成這次回答，請嘗試較小的模型。']}}
   finally{
