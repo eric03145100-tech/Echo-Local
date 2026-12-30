@@ -1,4 +1,4 @@
-name: Echo iOS build and simulator
+name: Echo 9.5 iOS build and simulator
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ jobs:
   ios:
     if: github.repository == 'eric03145100-tech/Echo-Local' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
     runs-on: macos-15-intel
-    timeout-minutes: 20
+    timeout-minutes: 19
     defaults:
       run:
         shell: bash
@@ -63,7 +63,7 @@ jobs:
               return json.loads(subprocess.check_output(["xcrun","simctl","list",kind,"-j"]))[kind]
           choices = [r for r in listing("runtimes") if r.get("isAvailable") and r["name"].startswith("iOS ") and int(r["version"].split(".")[0])>=16]
           if not choices: sys.exit(1)
-          runtime = max(choices, key=lambda r:tuple(int(i) for i in re.findall(r'\d+',r["version"])))
+          runtime = min(choices, key=lambda r:tuple(int(i) for i in re.findall(r'\d+',r["version"])))
           devices = [x for x in listing("devices").get(runtime["identifier"],[]) if x.get("isAvailable") and x["name"].startswith("iPhone")]
           if devices:
               d = max(devices,key=lambda x:(x["name"]=="iPhone 16 Pro Max","Pro Max" in x["name"]))
