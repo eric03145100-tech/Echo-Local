@@ -1,8 +1,8 @@
 import json,pathlib
 w=pathlib.Path('web')
-files=sorted('./'+p.relative_to(w).as_posix() for p in w.rglob('*') if p.is_file() and p.name!='sw.js')
+files=sorted('./'+p.relative_to(w).as_posix() for p in w.rglob('*') if p.is_file() and p.name not in {'sw.js','.nojekyll'})
 (w/'sw.js').write_text('const assets='+json.dumps(files)+'''
-const prefix='echo-local-'+self.registration.scope+'-',v=prefix+'1.0-sync.1'
+const prefix='echo-local-'+self.registration.scope+'-',v=prefix+'1.0.1-import.1'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(v)
  for(let i=0;i<assets.length;i+=4)await c.addAll(assets.slice(i,i+4))

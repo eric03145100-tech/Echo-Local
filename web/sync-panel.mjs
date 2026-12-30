@@ -1,11 +1,10 @@
 import {networkOn,serviceFetch,offlineMessage} from './network.js'
 import {seal,unseal,davClient} from './sync-transport.mjs'
-import {pasted} from './notes-core.mjs'
 import {planSync,completeSync,describeValue} from './sync-model.mjs'
 
 // The loop is scoped to the selected lesson, this window and explicit consent.
 // Its WebDAV credentials and encryption passphrase never enter storage.
-export function syncController({$,modal,current,ready,get,commit,db,readNotes}){
+export function syncController({$,modal,current,ready,get,commit,db}){
   let auto=null,controller=null,timer=null,working=false
   const state=s=>$('syncState').textContent=s
   function stop(message=''){
@@ -97,24 +96,24 @@ export function syncController({$,modal,current,ready,get,commit,db,readNotes}){
       if(token===auto)stop('已暫停同步。'+e.message)
     }finally{working=false}
   }
-  function open(){
+  function open(file){
     if(!ready()||working)return state('請先等候錄音、辨識、存檔或同步結束。')
     const last=auto
     stop()
     const id=current().id
     const html='<div id="echoSync"><p id="syncAbout"></p><p class="muted">只交換本篇標題、手記、逐字稿、待辦、星號與本篇模板。原音、附件、聲紋、AI 草稿、郵件和日曆核准留在原裝置。第二台請用空白筆記接收。</p>'+
       '<label>同步密語<input type="password" autocomplete="new-password" id="syncPass" placeholder="兩台相同，至少 12 個字元"></label><p class="muted">請另行保管密語，遺失無法復原。同步檔有加密，一般 ZIP 備份沒有加密。</p>'+
-      '<details><summary>從 iPhone 或 iPad 匯入 TXT 手記</summary><p>請在原生版先匯出筆記，再於空白筆記開啟文字檔。日期請填寫實際錄音日。</p><input type="date" id="syncDate" aria-label="實際錄音日期"><input type="file" id="syncTxt" accept=".txt,text/plain" aria-label="匯入手記文字檔"></details>'+
-      '<h3>加密檔案</h3><div class="row"><button id="syncExport">匯出 .esync</button><button id="syncImport">讀取並比對</button><input type="file" id="syncPick" hidden></div>'+
-      '<p class="muted">將檔案交給另一台裝置，比對並套用。若有修改，匯出新版再傳回原裝置。</p>'+
+      '<button id="syncImport" class="primary" hidden>讀取並比對</button><div id="syncSettings"><button id="syncExport">匯出 .esync</button>'+
       '<h3>WebDAV 雙向同步</h3><p class="muted">使用已有的私人 HTTPS 資料夾。須支援跨來源讀寫及強 ETag。每篇用不同代號。</p>'+
       '<label>資料夾網址<input type="url" autocomplete="off" id="syncFolder" placeholder="https://example.org/dav/echo/"></label>'+
-      '<label>工作區代號<input id="syncName" maxlength="48" placeholder="例如 stage-01" autocomplete="off"></label>'+
+      '<label>工作區代號<input id="syncName" maxlength="48" placeholder="例如 notes-01" autocomplete="off"></label>'+
       '<div class="row"><label>WebDAV 帳號<input autocomplete="off" id="syncUser"></label><label>WebDAV 密碼<input autocomplete="new-password" type="password" id="syncPassword"></label></div>'+
       '<label class="auto"><input type="checkbox" id="syncAuto">套用後，每 30 秒在前景同步本篇</label>'+
       '<p class="muted">勾選後帳密和密語暫留本頁記憶體。切換筆記、重開面板、關閉聯網或離開頁面即停止。離線期間先在本機編輯。</p>'+
-      '<button id="syncDav" class="primary">比對 WebDAV</button><p id="syncMsg" role="status"></p><div id="syncReview"></div></div>'
-    modal('雙向同步',html)
+      '<button id="syncDav" class="primary">比對 WebDAV</button></div><p id="syncMsg" role="status"></p><div id="syncReview"></div></div>'
+    modal(file?'匯入加密筆記':'本篇文字同步',html)
+    $('syncSettings').hidden=!!file
+    $('syncImport').hidden=!file
     const root=$('echoSync'),review=$('syncReview'),msg=$('syncMsg')
     const show=s=>{msg.textContent=s}
     $('syncAbout').textContent='目前開啟　'+(current().title||'未命名筆記')
@@ -183,28 +182,12 @@ export function syncController({$,modal,current,ready,get,commit,db,readNotes}){
       }catch(e){show(e.message)}
       finally{working=false;lock(false)}
     }
-    $('syncTxt').onchange=async e=>{
-      const f=e.target.files[0],day=$('syncDate').value,doc=current()
-      e.target.value=''
-      if(!f||working)return
-      reset();working=true;lock(true)
-      try{
-        if(doc.events.length||doc.parts||doc.title||doc.draft||doc.syncMark)throw Error('請從一篇新的空白筆記匯入 TXT。')
-        const created=Date.parse(day+'T12:00:00+08:00')
-        if(!day||!Number.isFinite(created)||created<0)throw Error('請先填實際錄音日期，再選擇文字檔。')
-        if(!/\.txt$/i.test(f.name)||f.size>2097152)throw Error('請選擇 2 MB 以內的 UTF-8 TXT。')
-        const rows=pasted(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()))
-        if(!rows.length||rows.length>5000||rows.some(x=>x.text.length>120000||x.t>=31536000))throw Error('請檢查文字內容及時間碼，最多 5,000 筆。')
-        if(!root.isConnected||doc!==current()||!$('dialog').open)return
-        if(!confirm('將 '+rows.length+' 筆手記加入本機？這一步不會上傳。'))return
-        await readNotes(doc,rows,created,f.name.slice(0,-4).slice(0,96))
-        $('syncAbout').textContent='目前開啟　'+doc.title
-        show('已匯入 '+rows.length+' 筆手記。請關閉面板查看原文，或選擇同步方式。')
-      }catch(err){show(err.message)}finally{working=false;lock(false)}
-    }
     $('syncExport').onclick=()=>run('export')
-    $('syncImport').onclick=()=>$('syncPick').click()
-    $('syncPick').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run('import',f)}
+    if(file){
+      $('syncAbout').textContent=file.name+' · 比對至「'+(current().title||'未命名筆記')+'」'
+      $('syncImport').onclick=()=>run('import',file)
+      $('syncPass').focus()
+    }
     $('syncDav').onclick=()=>run('dav')
     return ()=>{
       controller?.abort()

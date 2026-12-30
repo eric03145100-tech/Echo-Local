@@ -67,7 +67,7 @@ export function mountGain({$,wav,link,active,modeLocked}){
  const panel=document.createElement('div')
  panel.id='voiceGain'
  panel.innerHTML='<div><strong>人聲增益</strong><small>本機處理，保留原音</small></div><div id="gainModes" role="group" aria-label="人聲增益"><button data-db="0">原音</button><button data-db="12">一般</button><button data-db="24">遠距</button></div><small id="gainHelp"></small><div id="gainResult" role="status"></div>'
- $('audiofile').closest('section').querySelector('h2').after(panel)
+ $('lang').closest('section').querySelector('h2').after(panel)
  const buttons=[...panel.querySelectorAll('button')],help=$('gainHelp'),result=$('gainResult'),player=$('play')
  panel.after(player)
  let mode=0,origin=null,enhanced='',serial=0,preview=false,quiet=0,held=0,position=0

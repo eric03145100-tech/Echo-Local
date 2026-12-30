@@ -140,12 +140,12 @@ export function study({data,terms,fields,fieldName,short,student,get,put,modal,d
  }
  function paint(){
   const d=doc()
-  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'科目（錄完再選）':short(d.field))
+  $('coursePick').firstElementChild.textContent=d.course||d.campus|| (d.field===general?'選擇科目（選填）':short(d.field))
   $('coursePick').lastElementChild.textContent=d.course?advanced(d):d.campus?short(d.field):''
   $('coursePick').title=display(d)
   $('subject').parentElement.hidden=student()
   $('coursePick').parentElement.hidden=!student()
-  $('title').placeholder=d.course?d.course+' · 本次標題（選填）':'錄音標題（選填）'
+  $('title').placeholder=d.course?d.course+' · 本次標題（選填）':'筆記標題（選填）'
  }
  function state(d){
   let k=scope(d)

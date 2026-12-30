@@ -117,7 +117,7 @@ public class Main extends Activity{
     try(InputStream in=openFileInput(name);OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){
      byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.flush();
     }catch(Exception e){toast("匯出失敗");return;}
-    toast("已匯出，可從檔案庫匯入");
+    toast("已匯出，可用「匯入檔案」開啟");
    }).start();
   }
   if(c==3){
