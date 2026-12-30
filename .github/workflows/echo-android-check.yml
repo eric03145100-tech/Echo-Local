@@ -1,0 +1,241 @@
+name: Echo Android upgrade and background check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/echo-android-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.repository == 'eric03145100-tech/Echo-Local' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      ANDROID_SERIAL: emulator-5554
+      APP: app.echolocal.notes
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check both release APKs against published SHA-256 sums
+        id: hashes
+        run: |
+          set -euo pipefail
+          for v in 9.2 9.3; do
+            url="https://github.com/eric03145100-tech/Echo-Local/releases/download/v$v.0"
+            apk="EchoLocal-$v-Android.apk"
+            curl -fsSL --retry 3 --max-time 180 "$url/$apk" -o "$apk"
+            curl -fsSL --retry 3 --max-time 40 "$url/SHA256SUMS.txt" -o "$v.sha"
+            hash=$(awk -v f="$apk" '$2==f { print $1 }' "$v.sha")
+            [[ "$hash" =~ ^[a-f0-9]{64}$ ]]
+            printf '%s  %s\n' "$hash" "$apk" | sha256sum -c -
+            unzip -tq "$apk"
+          done
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('EchoLocal-9.3-Android.apk') as a:
+              for file in ['assets/index.html','assets/app.js','assets/voice.js','assets/academic.json']:
+                  assert a.getinfo(file).file_size > 0, file
+              present=any('語音微調'.encode() in a.read(f) for f in a.namelist()
+                          if f.startswith('assets/') and f.endswith(('.js','.mjs','.html')))
+              print('Speech tuning label in packaged code:',present)
+              if not present: print('::warning::Speech tuning label not found. Testing the learning menu only.')
+          PY
+
+      - name: Verify release signatures and package metadata
+        id: signature
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for v in 9.2 9.3; do
+            apk="EchoLocal-$v-Android.apk"
+            "$tools" verify --print-certs "$apk" > "$v.cert"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 1149be495fdaab6a35e8e295c535cd5db9afb6f35efb8fee71a868ac076f435f' "$v.cert"
+            "$(dirname "$tools")/aapt" dump badging "$apk" > "$v.manifest"
+            grep -F "package: name='$APP'" "$v.manifest" | grep -F "versionName='$v.0'"
+            grep -F "name='$APP.Main'" "$v.manifest"
+          done
+
+      - name: Start Android 15 Google APIs emulator
+        id: boot
+        timeout-minutes: 11
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          if ! test -w /dev/kvm; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install 'platform-tools' 'emulator' "$image" < /dev/null
+          avdmanager create avd -f -n echo35 -k "$image" -d pixel_6 <<< no
+          adb start-server
+          nohup emulator -avd echo35 -port 5554 -no-window -no-boot-anim -no-snapshot -accel on \
+            -gpu swiftshader -memory 3072 -camera-back none -camera-front none > emulator.log 2>&1 < /dev/null &
+          emulator_pid=$!
+          for _ in {1..150}; do
+            kill -0 "$emulator_pid"
+            if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ $(adb shell getprop sys.boot_completed) == 1 ]]
+          [[ $(adb shell getprop ro.build.version.sdk) == 35 ]]
+          [[ $(adb shell getprop ro.product.cpu.abi) == x86_64 ]]
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell wm density 360
+          adb shell settings put system screen_off_timeout 600000
+          for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$setting" 0
+          done
+
+      - name: Install 9.2 and upgrade to 9.3 without uninstalling
+        id: upgrade
+        run: |
+          set -euo pipefail
+          adb install -g EchoLocal-9.2-Android.apk
+          adb shell dumpsys package "$APP" > before.txt
+          grep -F 'versionName=9.2.0' before.txt
+          uid=$(adb shell pm list packages -U "$APP")
+          [[ "$uid" == "package:$APP uid:"* ]]
+          adb install -r -g EchoLocal-9.3-Android.apk
+          adb shell dumpsys package "$APP" > after.txt
+          grep -F 'versionName=9.3.0' after.txt
+          [[ "$uid" == "$(adb shell pm list packages -U "$APP")" ]]
+          grep -F 'android.permission.RECORD_AUDIO: granted=true' after.txt
+
+      - name: Launch the upgraded app and check its WebView
+        id: launch
+        run: |
+          set -euo pipefail
+          cat > ui.py <<'PY'
+          import os, re, subprocess, time, xml.etree.ElementTree as ET
+          app = os.environ["APP"]
+          def adb(*args):
+              return subprocess.check_output(["adb",*map(str,args)],timeout=25)
+          def shell(*args):
+              return adb("shell",*args).decode().strip()
+          def launch():
+              print(shell("am","start","-W","-n",app+"/.Main"))
+              assert shell("pidof",app), "No running app"
+          def screen(label):
+              b=adb("exec-out","screencap","-p")
+              assert b.startswith(b"\x89PNG") and len(b)>2000
+              open(label+".png","wb").write(b)
+              print(label,"screenshot size",len(b))
+          def find(needle, tap=False, budget=40):
+              deadline=time.monotonic()+budget
+              seen=[]
+              while time.monotonic()<deadline:
+                  dump=shell("uiautomator","dump","/sdcard/echo.xml")
+                  if 'dumped to' not in dump:
+                      time.sleep(1)
+                      continue
+                  seen=[]
+                  for n in ET.fromstring(adb("exec-out","cat","/sdcard/echo.xml")).iter("node"):
+                      txt=n.get("text","")+" "+n.get("content-desc","")
+                      if txt.strip(): seen.append(txt.strip()[:60])
+                      box=list(map(int,re.findall(r'-?\d+',n.get("bounds",""))))
+                      if len(box)!=4 or not re.search(needle,txt,re.I): continue
+                      x,y,X,Y=box
+                      if X<=x or Y<=y: continue
+                      if tap: shell("input","tap",(x+X)//2,(y+Y)//2)
+                      print("UI",needle,"matched")
+                      return txt
+                  time.sleep(1)
+              raise RuntimeError(f"UI label missing: {needle}. Seen: {seen[:24]}")
+          PY
+          python3 -u - <<'PY'
+          from ui import *
+          launch()
+          find('背景錄音.*待命')
+          find('AI.*模型.*帳號.*學習')
+          screen('home')
+          assert shell("pidof",app)
+          PY
+
+      - name: Exercise native recording after Home and screen off
+        id: background
+        if: success() && steps.launch.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 -u - <<'PY'
+          from ui import *
+          def service():
+              s=shell("dumpsys","activity","services",app)
+              assert ".Recorder" in s and "isForeground=true" in s, "Missing foreground recorder"
+          def asleep():
+              assert re.search("mWakefulness=(Asleep|Dozing)",shell("dumpsys","power")), "Display did not sleep"
+          find('背景錄音.*待命',True)
+          find('開始背景錄音',True)
+          find('背景錄音.*錄音中')
+          service()
+          shell("input","keyevent","KEYCODE_HOME")
+          time.sleep(4)
+          focus=shell("dumpsys","window")+"\n"+shell("dumpsys","activity","activities")
+          assert re.search(r'(mCurrentFocus=|mResumedActivity|topResumedActivity).*?(launcher|Launcher)',focus), "Home not verified"
+          service()
+          shell("input","keyevent","KEYCODE_SLEEP")
+          time.sleep(2)
+          asleep()
+          service()
+          time.sleep(8)
+          asleep()
+          service()
+          shell("input","keyevent","KEYCODE_WAKEUP")
+          shell("wm","dismiss-keyguard")
+          launch()
+          find("背景錄音.*錄音中",True)
+          find("停止並儲存",True)
+          find("背景錄音.*已儲存")
+          screen('saved')
+          print("Recorder active while Home and asleep, app reports save. Audio not yet inspected.")
+          PY
+
+      - name: Export via Android DocumentsUI and check WAV duration
+        id: wav
+        if: success() && steps.background.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 -u - <<'PY'
+          from ui import *
+          import wave
+          find("背景錄音.*已儲存",True)
+          text=find(r"匯出 Echo-\d+\.wav",True)
+          name=re.search(r"Echo-\d+\.wav",text)[0]
+          find(r"^\s*(SAVE|儲存|保存)\s*$",True)
+          path="/sdcard/Download/"+name
+          for _ in range(20):
+              if name in shell("ls","/sdcard/Download").splitlines(): break
+              time.sleep(1)
+          time.sleep(2)
+          adb("pull",path,"echo.wav")
+          with wave.open("echo.wav") as wav:
+              assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+              frames=wav.getnframes()
+              pcm=wav.readframes(frames)
+              assert frames>=14*16000 and len(pcm)==frames*2
+              print("WAV duration",frames/16000,"seconds. Nonzero bytes",sum(bool(b) for b in pcm))
+              if not any(pcm): print("::warning::Virtual microphone yielded silence. Only file format and duration verified.")
+          PY
+
+      - name: Summarize independent checks
+        if: always()
+        run: |
+          {
+            echo "### Android 15 on a fresh x86_64 emulator"
+            echo "- Release checksums and UI assets — ${{ steps.hashes.outcome }}"
+            echo "- APK signatures and metadata — ${{ steps.signature.outcome }}"
+            echo "- Emulator boot — ${{ steps.boot.outcome }}"
+            echo "- Upgrade with adb install -r — ${{ steps.upgrade.outcome }}"
+            echo "- App launch and learning menu — ${{ steps.launch.outcome }}"
+            echo "- Foreground recording service after Home and screen sleep — ${{ steps.background.outcome }}"
+            echo "- Exported WAV header and minimum duration — ${{ steps.wav.outcome }}"
+            echo "Only success indicates a completed check. Failed or skipped checks are unverified."
+            echo "No real phone, force-close, audio quality or uninterrupted speech verification."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.boot.outcome }}" == failure && -f emulator.log ]]; then tail -50 emulator.log; fi
+          if [[ "${{ steps.boot.outcome }}" == success ]]; then adb emu kill || true; fi
