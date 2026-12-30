@@ -28,7 +28,7 @@ test('No request for missing storage, bogus paths or an offline download',async(
  try{
   assert.equal(await cachedSize(packs[0]),0)
   assert.equal(await modelFile(packs[0]),null)
-  await assert.rejects(downloadModel(packs[0]),/聯網已關閉/)
+  await assert.rejects(downloadModel(packs[0]),/連網已關閉/)
   await assert.rejects(downloadModel({...packs[0],url:'https://example.org/fake.gguf'}),/固定版本/)
   await assert.rejects(cachedSize({...packs[0],id:'../other'}),/資訊不完整/)
   assert.equal(calls,0)

@@ -47,7 +47,7 @@ test('WebDAV names and folders are confined to an HTTPS folder and a safe filena
     assert.throws(()=>davClient({...opts,folder},()=>{}),/HTTPS/)
   for(const name of [null,undefined,'','x'.repeat(49),'../../a','a?b','a%20b','中文','x.y'])
     assert.throws(()=>davClient({...opts,name},()=>{}),/代號/)
-  assert.throws(()=>davClient(opts),/聯網/)
+  assert.throws(()=>davClient(opts),/連網/)
   assert.throws(()=>davClient({...opts,user:'a:b'},()=>{}),/帳號/)
 })
 

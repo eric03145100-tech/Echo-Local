@@ -1,3 +1,4 @@
+import {mediaType} from './media-formats.mjs'
 // Preserve the original event as the unit of evidence. No outside image or draft is a classroom claim.
 const skip=new Set(['授權配圖','AI 草稿','未讀取','復原提示','教材定位','說話者分段'])
 export const usable=e=>typeof e.text==='string'&&e.text.trim()&&!e.unknown&&!e.speakerAuto&&!skip.has(e.kind)&&!e.ocr&&!/^(請回聽這個時間點。|此刻已標記，請回聽原音。|不清楚，這頁沒有可讀文字。|不清楚（)/.test(e.text)
@@ -64,6 +65,6 @@ export function lessonAction(doc,{made,building,pending,processing,active,loadin
  if(rows.some(usable))return {key:'generate',label:'生成講義'}
  if(doc.parts)return {key:'transcribe',label:'執行轉寫'}
  if(rows.some(e=>e.img&&e.kind!=='授權配圖'))return {key:'verify',label:'核對圖片文字'}
- if(loading&&/\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i.test(loading))return {key:'caption',label:'匯入字幕'}
+ if(loading&&mediaType({name:loading})==='video')return {key:'caption',label:'匯入字幕'}
  return {key:'note',label:'補上筆記'}
 }

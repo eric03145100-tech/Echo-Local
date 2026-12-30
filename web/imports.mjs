@@ -1,16 +1,15 @@
+import {mediaType,mediaAccept} from './media-formats.mjs'
 import {pasted} from './notes-core.mjs'
 
 const materials='image/*,.pdf,.pptx,.docx,.txt'
-const all=materials+',audio/*,video/*,.wav,.mp3,.m4a,.webm,.mp4,.mov,.srt,.vtt,.zip,.esync'
+const all=materials+','+mediaAccept+',.srt,.vtt,.zip,.esync'
 export function kindOf({name,type=''}) {
   if(/\.txt$/i.test(name))return 'text'
   if(/\.(srt|vtt)$/i.test(name)||type==='text/vtt')return 'subtitle'
   if(/\.zip$/i.test(name))return 'backup'
   if(/\.esync$/i.test(name))return 'sync'
   if(/\.(pdf|pptx|docx|jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(name)||type.startsWith('image/'))return 'material'
-  if(/\.(m3u8?|mpd|pls)$/i.test(name)||/mpegurl|dash\+xml/i.test(type))return ''
-  if(/^(audio|video)\//.test(type)||/\.(mp3|wav|flac|ogg|opus|aac|aiff|m4a|mp4|webm|mov|m4v|mkv|avi|3gp|ogv)$/i.test(name))return 'media'
-  return ''
+  return mediaType({name,type})?'media':''
 }
 export function route(files,recording=false){
   const kinds=files.map(kindOf)
@@ -38,17 +37,18 @@ export function mountImports({$,modal,doc,active,blocked,say,handlers}){
       <button id="dropFiles" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>
         <strong>選擇檔案</strong><small>或拖曳到這裡</small></button>
       <input hidden type="file" id="importPicker" multiple accept="${recording?materials:all}">
-      <div id="formats">${recording?'錄音中可加入教材和圖片。':'<div>錄音、影片、字幕 <small>SRT、VTT</small></div>'}
+      <div id="formats">${recording?'錄音中可加入教材和圖片。':'<div>音檔與影片 <small>M4A、WAV、MP3、MP4 等</small></div><div>字幕 <small>SRT、VTT</small></div>'}
         <div>教材與圖片 <small>PDF、PPTX、DOCX、TXT，可多選</small></div>
         ${recording?'':'<div>手記與備份 <small>TXT、ZIP、ESYNC</small></div>'}</div>
       <div id="fileChoice" hidden><strong id="fileName"></strong><p id="importHint"></p>
         <div id="txtOptions" hidden><label>原錄音日期<input id="importDay" type="date" min="1970-01-01"></label></div>
         <div class="row"><button id="fileApply" class="primary"></button><button id="textAsNotes">另存手記</button></div>
-      </div><div id="importError" role="alert"></div></div>`)
+      </div><div id="importProgress" role="status"></div><div id="importError" role="alert"></div></div>`)
     const pick=$('importPicker'),zone=$('dropFiles'),error=$('importError'),panel=$('importPanel')
     const choice=$('fileChoice'),asNotes=$('textAsNotes'),apply=$('fileApply'),date=$('importDay')
     const current=()=>panel.isConnected&&$('dialog').open&&doc()===target&&active()===recording
     const close=()=>{if(panel.isConnected&&$('dialog').open)$('dialog').close()}
+    const progress=$('importProgress')
     let working=false
     async function run(kind,files){
       if(working||!current())return
@@ -64,10 +64,21 @@ export function mountImports({$,modal,doc,active,blocked,say,handlers}){
           if(!current()||blocked())return
           await handlers.notes(file,rows,created)
         }else if(kind==='material') await handlers.material(files)
-        else if(kind==='append')await handlers.media(file,true)
-        else await handlers[kind](file)
+        else if(kind==='media'||kind==='append'){
+          const controller=new AbortController(),cancel=()=>controller.abort()
+          const dialog=$('dialog')
+          dialog.addEventListener?.('close',cancel)
+          progress.textContent='正在讀取音軌…'
+          try{
+            await handlers.media(file,kind==='append',controller.signal,msg=>progress.textContent=msg)
+          }finally{
+            dialog.removeEventListener?.('close',cancel)
+            progress.textContent=''
+          }
+        }else await handlers[kind](file)
         close()
       }catch(e){
+        if(e.name==='AbortError')return
         const msg=e.message||'匯入失敗，請檢查檔案。'
         if(current())error.textContent=msg
         else say(msg)

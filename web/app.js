@@ -1,7 +1,8 @@
 import {usable,lessonAction} from './lesson.js'
 import {mountImports} from './imports.mjs'
 import {mountGain} from './gain.mjs'
-import {mountVideo,isVideoFile} from './video.mjs'
+import {decodeMedia} from './decode-media.mjs'
+import {mountVideo} from './video.mjs'
 import {langName,mountLanguages,mountPrecision} from './languages.mjs'
 import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
 import {mountCommons} from './commons.js'
@@ -138,18 +139,23 @@ async function recover(header,pcm,start){
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 // Reject stale tabs after a sync has replaced a document. Keep these markers
 // separate from the ordinary revision, which changes on each local keystroke.
-function persist(r){
+function persist(r,audioParts=[],signal){
  r.rev=id();r.updated=Date.now()
  const key='s'+r.id, snap={...r,events:r.events.slice()}
  return new Promise((ok,no)=>{
   const t=db.transaction('data','readwrite'),store=t.objectStore('data'),q=store.get('echo-mark:'+r.id)
   let stale=false
+  const cancel=()=>{try{t.abort()}catch{}}
+  signal?.addEventListener('abort',cancel,{once:true})
+  const cleanup=()=>signal?.removeEventListener('abort',cancel)
   q.onsuccess=()=>{
    if(q.result!==snap.syncMark){stale=true;t.abort();return}
+   // Import audio and the document together, or roll both back on storage failure.
+   audioParts.forEach((pcm,i)=>store.put(pcm,r.id+':'+i))
    store.put(snap,key)
   }
-  t.oncomplete=()=>{desk?.changed(r);ok(key)}
-  t.onabort=()=>no(stale?Error('此篇已在其他分頁同步，請先備份本頁更動再重新開啟。'):t.error)
+  t.oncomplete=()=>{cleanup();desk?.changed(r);ok(key)}
+  t.onabort=()=>{cleanup();no(signal?.reason||(stale?Error('此篇已在其他分頁同步，請先備份本頁更動再重新開啟。'):t.error))}
  })
 }
 function save(){read();invalidate();return persist(s).catch(e=>say(e?.message?.includes('分頁')?e.message:'儲存失敗，請確認剩餘空間並立即備份。'))}
@@ -278,7 +284,7 @@ function updateEngine(){
  actionState()
  $('engine').textContent=$('engine').dataset.err||'裝置端初稿 · 待處理 '+pending+' 段 · 點選時間回聽。專名在初稿後標出，Windows 精轉另會加入提示詞。'
 }
-function work(){
+async function work(){
  if(running||!queue.length)return
  speech.interrupt()
  let job=queue.shift();running=true
@@ -301,6 +307,12 @@ function work(){
   running=false;pending--;updateEngine();work();batchDone()
  }
  try{
+  // Queue references for long imports, keeping only the current float buffer in memory.
+  if(job.audioKey&&!job.pcm){
+   const stored=await get(job.audioKey)
+   if(!stored)throw Error('找不到音軌，請重新匯入。')
+   job.pcm=gain.prepare(Float32Array.from(stored,x=>x/32768))
+  }
   worker??=new Worker('./voice.js',{type:'module'})
   worker.onerror=e=>settle('',e.message||'無法啟動語音引擎')
   worker.onmessage=e=>settle(e.data.text,e.data.error,e.data.languages)
@@ -414,26 +426,41 @@ document.addEventListener('visibilitychange',async()=>{
  if(!paused&&lost)say('畫面曾離開，請回聽確認有無中斷。')
 })
 
-async function importMedia(file,append=false){
- if(s.parts||s.events.length||s.draft){
-   if(!await save())throw Error('無法儲存目前筆記，已取消匯入。')
-   if(s.parts||!append)await load(empty())
- }
- if(!$('title').value)$('title').value=file.name.replace(/\.[^.]+$/,'')
- checkTai()
- processing++
- let ac
- const video=media.show(file)
- latestInput=file.name;actionState()
- window.echoPanel(3)
+async function importMedia(file,append,signal,progress){
+ if(file.size>220*1024*1024&&!confirm('音軌每小時約需 115 MB 儲存空間。確定要匯入這個大檔案？'))return
+ processing++;actionState()
  try{
- if(file.size>220*1024*1024&&!confirm('檔案較大，解碼時可能超出裝置記憶體。要繼續載入音軌嗎？取消後仍可預覽影片或匯入字幕。')){say('未載入音軌，仍可匯入字幕。');return}
- ac=new AudioContext({sampleRate:16000})
- let d=await ac.decodeAudioData(await file.arrayBuffer())
- offset=s.length;samples=0
- for(let i=0;i<d.length;i+=192000)accept(d.getChannelData(0).slice(i,i+192000))
- flush();await save();await replay();finish=true;say(video?'影片音軌已匯入。可預覽畫面或匯入字幕。':'音檔匯入完成。等待整理。')
- }catch(e){if(!video&&!s.parts)latestInput='';say(video?'影片音軌無法讀取，可另匯入字幕或音檔。':'無法讀取音訊，請試 WAV 或 MP3。'+e.message)}finally{if(ac)await ac.close().catch(()=>{});processing--;batchDone();render()}
+  const target=s
+  const parts=await decodeMedia(file,signal,seconds=>progress('已讀取音軌 '+clock(seconds)))
+  signal.throwIfAborted()
+  if(s!==target)throw Error('筆記已切換，請重新匯入。')
+  read()
+  const separate=s.parts||(!append&&(s.events.length||s.draft))
+  if(separate&&!await save())throw Error('無法儲存目前筆記，已取消匯入。')
+  signal.throwIfAborted()
+  const next=separate?empty():{...s}
+  next.title||=file.name.replace(/\.[^.]+$/,'')
+  next.parts=parts.length
+  next.length=parts.reduce((n,chunk)=>n+chunk.length,0)/16000
+  progress('正在儲存…')
+  try{await persist(next,parts,signal)}
+  catch(e){
+   if(e.name==='QuotaExceededError')throw Error('裝置空間不足，未匯入音軌。請清出空間後再試。')
+   throw e
+  }
+  parts.length=0
+  await load(next)
+  latestInput=file.name
+  const video=media.show(file)
+  window.echoPanel(3)
+  if(!next.parts){say('影片沒有音軌。可從「匯入檔案」加入 SRT 或 VTT 字幕。');return}
+  checkTai()
+  if($('asr').checked&&(s.lang!=='nan'||languages.granted())){
+   for(let i=0;i<s.parts;i++)enqueue({audioKey:s.id+':'+i,t:i*12,end:Math.min(s.length,(i+1)*12)})
+  }
+  finish=true
+  say(video?'影片音軌已匯入，可回聽或加入字幕。':'音檔已匯入，可回聽。')
+ }finally{processing--;batchDone();render()}
 }
 
 function jpg(canvas){return canvas.toDataURL('image/jpeg',.86)}

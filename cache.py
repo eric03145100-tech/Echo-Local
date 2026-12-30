@@ -1,6 +1,6 @@
 import json,pathlib
 w=pathlib.Path('web')
-files=sorted('./'+p.relative_to(w).as_posix() for p in w.rglob('*') if p.is_file() and p.name not in {'sw.js','.nojekyll'})
+files=sorted('./'+p.relative_to(w).as_posix() for p in w.rglob('*') if p.is_file() and (p.parent.name!='codec' or p.suffix in {'.mjs','.wasm','.txt'}) and p.name not in {'sw.js','.nojekyll'})
 (w/'sw.js').write_text('const assets='+json.dumps(files)+r'''
 const prefix='echo-local-'+self.registration.scope+'-',v=prefix+'1.0.1-media.1'
 self.addEventListener('install',e=>e.waitUntil((async()=>{

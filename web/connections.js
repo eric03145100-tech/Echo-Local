@@ -46,7 +46,7 @@ export function connectPanel(panel,onDisconnect){
  <input type="password" id="onceCode" autocomplete="off" aria-label="OpenRouter 一次性授權碼" placeholder="一次性授權碼"></div>
  <label id="keyBox"><a id="accountSite" target="_blank" rel="noopener noreferrer">管理 API 金鑰 ↗</a>
  <input type="password" id="userSecret" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="個人 API 金鑰" aria-label="個人 API 金鑰"></label>
- <small>只在信任的裝置與網站操作，使用低權限金鑰。直接連線官方服務，金鑰暫留本頁記憶體，重整或關閉聯網即清除。</small>
+ <small>只在信任的裝置與網站操作，使用低權限金鑰。直接連線官方服務，金鑰暫留本頁記憶體，重整或關閉連網即清除。</small>
  <div class="row"><button id="accountConnect">連結並讀取模型</button><button id="accountDrop">斷開連結</button></div>
  <p id="accountInfo" role="status"></p>
  <label>選用模型<select id="userModel"></select></label>

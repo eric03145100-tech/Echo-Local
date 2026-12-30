@@ -7,7 +7,7 @@ const profile={v:1,cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',rounds:600000}
 const additionalData=enc.encode('Echo Local .esync / '+JSON.stringify(profile))
 const bad='同步檔格式不符或內容不完整。請保留原檔並確認版本。'
 const large='同步檔過大。單次同步的文字資料上限為 8 MiB。'
-const offline='無法連線到 WebDAV。請確認聯網設定、網址與跨來源權限。'
+const offline='無法連線到 WebDAV。請確認連網設定、網址與跨來源權限。'
 function checkPass(pass){
   if(typeof pass!=='string'||Array.from(pass).length<12||!pass.trim())
     throw Error('同步密語請使用至少 12 個字元，不可全為空白。')
@@ -108,7 +108,7 @@ async function readText(r,signal){
 }
 // Inject Echo's gated serviceFetch. Never bypass the user's network switch.
 export function davClient({folder,name,user='',password='',signal},request){
-  if(typeof request!=='function')throw Error('缺少聯網服務。')
+  if(typeof request!=='function')throw Error('缺少連網服務。')
   if(typeof name!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(name))
     throw Error('工作區代號限 1 至 48 個英文字母、數字、連字號或底線。')
   const path=typeof folder==='string'?folder.trim():''

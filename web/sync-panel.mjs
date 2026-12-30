@@ -14,7 +14,7 @@ export function syncController({$,modal,current,ready,get,commit,db}){
   }
   function netChanged(){
     if(networkOn())return
-    stop('聯網已關閉，自動同步已停止。')
+    stop('連網已關閉，自動同步已停止。')
     for(const k of ['syncUser','syncPassword','syncPass'])if($(k))$(k).value=''
     if($('syncReview'))$('syncReview').replaceChildren()
   }
@@ -109,7 +109,7 @@ export function syncController({$,modal,current,ready,get,commit,db}){
       '<label>工作區代號<input id="syncName" maxlength="48" placeholder="例如 notes-01" autocomplete="off"></label>'+
       '<div class="row"><label>WebDAV 帳號<input autocomplete="off" id="syncUser"></label><label>WebDAV 密碼<input autocomplete="new-password" type="password" id="syncPassword"></label></div>'+
       '<label class="auto"><input type="checkbox" id="syncAuto">套用後，每 30 秒在前景同步本篇</label>'+
-      '<p class="muted">勾選後帳密和密語暫留本頁記憶體。切換筆記、重開面板、關閉聯網或離開頁面即停止。離線期間先在本機編輯。</p>'+
+      '<p class="muted">勾選後帳密和密語暫留本頁記憶體。切換筆記、重開面板、關閉連網或離開頁面即停止。離線期間先在本機編輯。</p>'+
       '<button id="syncDav" class="primary">比對 WebDAV</button></div><p id="syncMsg" role="status"></p><div id="syncReview"></div></div>'
     modal(file?'匯入加密筆記':'本篇文字同步',html)
     $('syncSettings').hidden=!!file

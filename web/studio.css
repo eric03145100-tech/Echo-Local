@@ -194,6 +194,7 @@ header{margin:0 0 10px;padding:0 0 8px;gap:8px}
 .netSwitch{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;background:var(--field);color:var(--muted);font-weight:600}
 .netSwitch::before{content:"";display:block;width:25px;height:15px;flex:none;background:radial-gradient(circle at 7.5px 50%,white 5px,transparent 5.6px),#667781;border-radius:12px}
 .netSwitch[aria-checked=true]{background:var(--chosen);color:var(--link);border-color:var(--edge)}
+.netSwitch[data-disconnected=true]{background:var(--highlight);color:var(--caution)}
 .netSwitch[aria-checked=true]::before{background:radial-gradient(circle at 17.5px 50%,white 5px,transparent 5.6px),#32756b}
 #askEcho{color:var(--link);border-color:var(--edge);font-weight:650;background:var(--chosen)}
 #chat #netChat{flex:0 0 auto;width:auto;padding-inline:8px}
@@ -589,6 +590,7 @@ input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, sel
 #txtOptions{margin-bottom:16px}
 #txtOptions label{font-size:14px}
 #importDay{display:block;margin-top:4px;font-size:16px}
+#importProgress:not(:empty){margin-top:12px;color:var(--link);font-variant-numeric:tabular-nums}
 #importError:not(:empty){margin-top:12px;color:var(--warn)}
 #lessonOptions,#actionsMenu{border-block:0;margin:0;padding:0}
 #panels #lessonOptions summary,#panels #actionsMenu summary{font-size:16px;line-height:1.55;font-weight:500;padding:14px 0;color:var(--muted);border-top:1px solid var(--line)}
@@ -631,4 +633,21 @@ input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, sel
  #editor .row{display:grid;grid-template-columns:1fr 1fr 1fr 1.55fr;gap:5px}
  #editor button,#editor .btn{justify-content:center;padding:6px 1px;font-size:14px;white-space:nowrap}
  #editor svg{display:none}
+}
+
+/* Keep long transcripts easy to scan in either palette. */
+#editor #note, #feed .item, #dialog textarea { line-height:1.75; letter-spacing:.012em }
+#editor #note { padding:13px 15px }
+#panels #note:focus-visible, #dialog textarea:focus-visible { outline-width:2px; outline-offset:1px }
+#panels a, #dialog a { color:var(--link); text-underline-offset:.18em }
+#rail .deck .appearance { border-radius:10px }
+@media screen {
+  [data-theme=dark] #rail .deck>button, [data-theme=dark] #studio #room #pause { background:var(--chosen); color:var(--link) }
+  [data-theme=dark] #rail .deck>button[data-running=true] { background:var(--highlight); color:var(--caution) }
+  [data-theme=dark] #tools #highlight { background:#685732; color:#fff0d0 }
+}
+@media (min-width:900px) and (max-width:999px) and (min-height:541px) {
+  #rail header strong { display:none }
+  #rail header { gap:7px }
+  #rail header button { padding-inline:9px }
 }

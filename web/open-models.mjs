@@ -61,7 +61,7 @@ export function picker(parent,{current,use,removed,online}){
  }
  async function install(m){
   if(job)return
-  if(!online())return message('第一次安裝請先開啟右上角「聯網」。下載完成後可關閉聯網。')
+  if(!online())return message('第一次安裝請先開啟右上角「連網」。下載完成後可關閉連網。')
   const controller=job=new AbortController()
   lock(true);meter.value=0;stop.scrollIntoView({block:"center"})
   try{

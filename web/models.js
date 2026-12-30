@@ -103,7 +103,7 @@ export function settings(start){
   const v=select.value,single=v==='cloud',m=pool.find(x=>x.id===choices.value)
   builtIn.hidden=v!=='local';save.hidden=!builtIn.hidden
   if(!builtIn.hidden)updatePacks()
-  detail.textContent={mine:'',zero:'直接查筆記或用 E5 排序。聯網時，一般問題可逐次確認送出。',local:'不用帳號或 API 金鑰。首次下載請開聯網，之後可離線切換。問題與筆記留在裝置。四款模型都能在「紀錄」建議標籤。4B 較占記憶體，請先存檔並關閉多餘分頁。手機建議先試 0.8B 或 2B。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'查詢免費清單，依優先順序與評分嘗試，最多六個模型。'}[v]
+  detail.textContent={mine:'',zero:'直接查筆記或用 E5 排序。連網時，一般問題可逐次確認送出。',local:'不用帳號或 API 金鑰。首次下載請開連網，之後可離線切換。問題與筆記留在裝置。四款模型都能在「紀錄」建議標籤。4B 較占記憶體，請先存檔並關閉多餘分頁。手機建議先試 0.8B 或 2B。',cloud:'只使用指定模型。若無法使用，改列本機原文。',auto:'查詢免費清單，依優先順序與評分嘗試，最多六個模型。'}[v]
   mine.hidden=v!=='mine'||!networkOn()
   if(!mine.hidden)chooseAccount??=connectPanel(mine,()=>{
    if(mode==='mine'){mode='zero';refresh()}

@@ -1,3 +1,4 @@
+import {mediaType} from './media-formats.mjs'
 // Files and individual frames stay in this browser. No remote media URLs or subtitle DOM.
 const maxBytes=2*1024*1024,maxCues=5000
 const tooLarge='字幕檔上限 2 MB，最多 5,000 段。請分段後再匯入。'
@@ -56,8 +57,7 @@ async function readSubtitle(file){
 }
 
 export function isVideoFile(file){
- if(!file||/mpegurl|dash\+xml/i.test(file.type)||/\.(?:m3u8?|mpd|pls)$/i.test(file.name))return false
- return /^video\//i.test(file.type)||/\.(mp4|webm|mov|m4v|mkv|avi|3gp|ogv)$/i.test(file.name)
+ return mediaType(file)==='video'
 }
 
 export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
@@ -116,7 +116,7 @@ export function mountVideo({anchor,doc,blocked,say,capture,page,addCues}){
  video.onerror=()=>{
   if(!url||!video.error)return
   snap.disabled=true
-  hint.textContent='這個瀏覽器無法預覽此格式。可改用其他影片或單獨匯入字幕。'
+  hint.textContent='這個瀏覽器無法預覽畫面。已匯入的音軌仍可回聽。'
  }
  snap.onclick=()=>{
   if(!url||owner!==doc()||busy()||video.seeking||video.readyState<2)return
