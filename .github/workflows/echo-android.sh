@@ -1,17 +1,35 @@
 #!/usr/bin/env bash
-# Run from a checkout of Echo Local 1.0 on a standard public Ubuntu runner.
+# Run from a checkout of Echo Local on a standard public Ubuntu runner.
 # Optional: EXPECTED_APK_SHA256=<digest> bash echo-android.sh ./already-signed.apk
 set -euo pipefail
 umask 077
 export ANDROID_HOME="${ANDROID_HOME:?Android SDK is required}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_SERIAL=emulator-5554
+export ECHO_VERSION="${ECHO_VERSION:-1.0}"
+base=app.echolocal.notes
+case "$ECHO_VERSION" in
+    1.0)
+        code=1000
+        new="$base.v1"
+        prior=$base
+        previous="9.7"
+        previous_sha=01478ddd802cb55accf8a354392dc6935e27d70e549f9dff3565832284c42f5e
+        ;;
+    1.0.1)
+        # 1.0 was signed with an ephemeral test key. Preserve both installations.
+        code=1001
+        new="$base.v101"
+        prior="$base.v1"
+        previous="1.0"
+        previous_sha=8db0c4002a161f3f64cfcfbcde8e93270d90bd565605560e7a7616606cc298b7
+        ;;
+    *) echo "Unsupported version"; exit 1 ;;
+esac
 root=$PWD
 work=$(mktemp -d)
-apk="$work/EchoLocal-1.0-Android.apk"
+apk="$work/EchoLocal-$ECHO_VERSION-Android.apk"
 old="$work/previous.apk"
-base=app.echolocal.notes
-new="$base.v1"
 old_cert=1149be495fdaab6a35e8e295c535cd5db9afb6f35efb8fee71a868ac076f435f
 pid=''
 finish() {
@@ -47,8 +65,10 @@ else
     ln -s "$root/web" "$work/src/web"
     (
         cd "$work/src"
-        sed -i -e 's/package="app.echolocal.notes"/package="app.echolocal.notes.v1"/' \
-               -e 's/android:label="Echo Local"/android:label="Echo Local 1.0"/' \
+        sed -i -e "s/package=\"app.echolocal.notes\"/package=\"$new\"/" \
+               -e "s/android:label=\"Echo Local\"/android:label=\"Echo Local $ECHO_VERSION\"/" \
+               -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$code\"/" \
+               -e "s/android:versionName=\"[0-9.]*\"/android:versionName=\"$ECHO_VERSION\"/" \
                -e 's/android:name="\.Recorder"/android:name="app.echolocal.notes.Recorder"/' \
                -e 's/android:name="\.Main"/android:name="app.echolocal.notes.Main"/' android/AndroidManifest.xml
         STORE="$work/test.p12"
@@ -56,7 +76,7 @@ else
         export STORE KS_PASS
         keytool -genkeypair -alias echo-1 -keyalg RSA -keysize 3072 -validity 3650 \
             -storetype PKCS12 -keystore "$STORE" -storepass:env KS_PASS -keypass:env KS_PASS \
-            -dname 'CN=Echo Local 1.0 test build' -noprompt
+            -dname "CN=Echo Local $ECHO_VERSION test build" -noprompt
         bash android/build.sh
         mv out/EchoLocal-Android.apk "$apk"
         rm -f -- "$STORE"
@@ -67,7 +87,7 @@ fi
 python3 - "$apk" <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
-import sys
+import os, sys
 with ZipFile(sys.argv[1]) as z:
     names=z.namelist()
     assert len(names)==len(set(names)) and z.getinfo('classes.dex').file_size>0
@@ -76,7 +96,7 @@ with ZipFile(sys.argv[1]) as z:
     assert set(files)==assets, sorted(set(files)^assets)
     for name, path in files.items():
         assert z.read('assets/'+name)==path.read_bytes(), name
-    assert 'Echo Local 1.0' in z.read('assets/index.html').decode()
+    assert '<title>Echo Local '+os.environ['ECHO_VERSION'] in z.read('assets/index.html').decode()
     assert {'sync-panel.mjs','notes-panel.mjs','deadlines.mjs','sync-transport.mjs'} <= assets
     print('Exact web assets:', len(assets))
 PY
@@ -89,9 +109,9 @@ cert=$(signer "$apk")
 echo "Signing certificate SHA-256 $cert"
 "$BT/zipalign" -c 4 "$apk"
 "$BT/aapt" dump badging "$apk" > "$work/manifest"
-grep -F "versionCode='1000'" "$work/manifest" | grep -E "versionName='1\.0(\.0)?'"
+grep -F "versionCode='$code'" "$work/manifest" | grep -F "versionName='$ECHO_VERSION'"
 grep -F "launchable-activity: name='$base.Main'" "$work/manifest"
-if grep -Fq "package: name='$base'" "$work/manifest"; then
+if [[ $prior == "$base" ]] && grep -Fq "package: name='$base'" "$work/manifest"; then
     [[ $cert == "$old_cert" ]] || { echo "::error::Same package but different signer. Refusing to suggest uninstall."; exit 1; }
     APP=$base
 else
@@ -100,9 +120,10 @@ else
 fi
 export APP
 curl --fail --silent --show-error --location --retry 3 --max-time 180 \
-   https://github.com/eric03145100-tech/Echo-Local/releases/download/v9.7.0/EchoLocal-9.7-Android.apk -o "$old"
-printf '%s  %s\n' 01478ddd802cb55accf8a354392dc6935e27d70e549f9dff3565832284c42f5e "$old" | sha256sum -c -
-[[ $(signer "$old") == "$old_cert" ]]
+   "https://github.com/eric03145100-tech/Echo-Local/releases/download/v$previous.0/EchoLocal-$previous-Android.apk" -o "$old"
+printf '%s  %s\n' "$previous_sha" "$old" | sha256sum -c -
+previous_cert=$(signer "$old")
+if [[ $prior == "$base" ]]; then [[ $previous_cert == "$old_cert" ]]; fi
 
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager --install 'platform-tools' 'emulator' "$image" </dev/null
@@ -136,22 +157,22 @@ for setting in window_animation_scale transition_animation_scale animator_durati
 done
 uid_of() { adb shell pm list packages -U "$1" | awk -v p="package:$1" '$1==p {print $2}'; }
 adb install -g "$old"
-prior_uid=$(uid_of "$base")
+prior_uid=$(uid_of "$prior")
 [[ "$prior_uid" =~ ^uid:[0-9]+$ ]]
-if [[ "$APP" == "$base" ]]; then
+if [[ "$APP" == "$prior" ]]; then
     adb install -r -g "$apk"
     mode="In-place update from 9.7.0 with unchanged UID and certificate"
 else
     adb install -g "$apk"
     [[ $(uid_of "$APP") =~ ^uid:[0-9]+$ && $(uid_of "$APP") != "$prior_uid" ]]
-    adb shell dumpsys package "$base" | grep -F 'versionName=9.7.0'
-    mode="Side-by-side with 9.7.0, preserving the older app and its UID"
+    adb shell dumpsys package "$prior" | grep -F "versionName=$previous"
+    mode="Side-by-side with $previous, preserving the older app and its UID"
 fi
-[[ $(uid_of "$base") == "$prior_uid" ]]
+[[ $(uid_of "$prior") == "$prior_uid" ]]
 echo "$mode"
 adb shell dumpsys package "$APP" > "$work/after.txt"
-grep -F 'versionName=1.0' "$work/after.txt"
-grep -F 'versionCode=1000' "$work/after.txt"
+grep -F "versionName=$ECHO_VERSION" "$work/after.txt"
+grep -F "versionCode=$code" "$work/after.txt"
 grep -F 'android.permission.RECORD_AUDIO: granted=true' "$work/after.txt"
 mkdir -p out "$work/proof"
 cd "$work/proof"
@@ -205,7 +226,12 @@ def asleep():
 launch()
 find('背景錄音.*待命')
 screen('android-home')
-find('雙向同步',True,scroll=True)
+if os.environ['ECHO_VERSION']=='1.0.1':
+    find('匯入檔案',True)
+    find('選擇檔案')
+    screen('android-import')
+    find('關閉',True)
+find('雙向同步|本篇同步',True,scroll=True)
 find('同步密語|匯出 .esync')
 screen('android-sync')
 # Return to a fresh home screen. This is before starting the audio service.
@@ -268,6 +294,6 @@ cp "$work/proof/"*.png "$work/proof/"*.txt android-check/
     echo "- Virtual device only. No physical microphone or audio quality claim."
     echo "- Certificate SHA-256 $cert"
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-cp "$apk" out/EchoLocal-1.0-Android.apk
-sha256sum out/EchoLocal-1.0-Android.apk
+cp "$apk" out/
+sha256sum "out/${apk##*/}"
 

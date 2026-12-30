@@ -1,4 +1,4 @@
-"""Native Windows and macOS Echo Local 1.0 release packaging. Run at project root."""
+"""Native Windows and macOS Echo Local release packaging. Run at project root."""
 import hashlib
 import http.client
 import json
@@ -20,6 +20,8 @@ APP = 'Echo Local.app'
 WIN_EXE = 'EchoLocal.exe'
 ROOT = Path.cwd()
 OUT = ROOT / 'out'
+VERSION = os.environ.get('ECHO_VERSION', '1.0')
+BUILD = {'1.0': '1000', '1.0.1': '1001'}[VERSION]
 
 # All paths come from environment variables, not interpolation into PowerShell code.
 WINDOWS_INSTALL = r"""@echo off
@@ -27,16 +29,16 @@ setlocal
 set "ECHO_INSTALL_SOURCE=%~dp0"
 set "ECHO_INSTALL_TEST="
 if /i "%~1"=="--test" set "ECHO_INSTALL_TEST=%~dp0InstallTest"
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $bin=Join-Path $env:LOCALAPPDATA 'Programs\Echo Local'; $links=[Environment]::GetFolderPath('Programs'); if($env:ECHO_INSTALL_TEST){ $bin=Join-Path $env:ECHO_INSTALL_TEST 'Echo Local'; $links=$env:ECHO_INSTALL_TEST }; [IO.Directory]::CreateDirectory($bin) | Out-Null; $exe=Join-Path $bin 'EchoLocal.exe'; Copy-Item -LiteralPath (Join-Path $env:ECHO_INSTALL_SOURCE 'EchoLocal.exe') -Destination $exe -Force; $w=New-Object -ComObject WScript.Shell; $lnk=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')); $lnk.TargetPath=$exe; $lnk.WorkingDirectory=$bin; $lnk.Description='Echo Local 1.0'; $lnk.Save(); $target=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')).TargetPath; if(-not [IO.File]::Exists($target)){ throw 'Shortcut destination does not exist' }; if((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash){ throw 'Incorrect shortcut target' }; if($env:ECHO_INSTALL_TEST){ [IO.File]::WriteAllText((Join-Path $links 'target.txt'), $target) }"
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $bin=Join-Path $env:LOCALAPPDATA 'Programs\Echo Local'; $links=[Environment]::GetFolderPath('Programs'); if($env:ECHO_INSTALL_TEST){ $bin=Join-Path $env:ECHO_INSTALL_TEST 'Echo Local'; $links=$env:ECHO_INSTALL_TEST }; [IO.Directory]::CreateDirectory($bin) | Out-Null; $exe=Join-Path $bin 'EchoLocal.exe'; Copy-Item -LiteralPath (Join-Path $env:ECHO_INSTALL_SOURCE 'EchoLocal.exe') -Destination $exe -Force; $w=New-Object -ComObject WScript.Shell; $lnk=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')); $lnk.TargetPath=$exe; $lnk.WorkingDirectory=$bin; $lnk.Description='Echo Local @VERSION@'; $lnk.Save(); $target=$w.CreateShortcut((Join-Path $links 'Echo Local.lnk')).TargetPath; if(-not [IO.File]::Exists($target)){ throw 'Shortcut destination does not exist' }; if((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash){ throw 'Incorrect shortcut target' }; if($env:ECHO_INSTALL_TEST){ [IO.File]::WriteAllText((Join-Path $links 'target.txt'), $target) }"
 if errorlevel 1 (
  echo Installation failed. Quit Echo Local before installing.
  if not defined ECHO_INSTALL_TEST pause
  exit /b 1
 )
-echo Echo Local 1.0 installed. Launch it from Start.
+echo Echo Local @VERSION@ installed. Launch it from Start.
 if not defined ECHO_INSTALL_TEST pause
 exit /b 0
-"""
+""".replace("@VERSION@", VERSION)
 
 MAC_INSTALL = """#!/bin/sh
 set -eu
@@ -136,8 +138,8 @@ int main(int argc, char **argv) {
 
 COMMON = """
 啟動後會由預設瀏覽器開啟 http://127.0.0.1:48931/ 。請只開一個版本。
-在「講義」整理課堂或劇場排練筆記，確認期限後匯出 ICS。可另存 Word、Markdown 及 EML。
-在首頁選「雙向同步」。可離線交換加密 .esync 檔，也可選用已有的私人 WebDAV 空間。
+在「講義」整理課堂筆記，確認期限後匯出 ICS。可另存 Word、Markdown 及 EML。
+開啟同步面板。可離線交換加密 .esync 檔，也可選用已有的私人 WebDAV 空間。
 筆記保存在當前瀏覽器與網址下。網頁版和桌面版使用不同網址，換裝置或瀏覽器前請備份。
 背景錄音另存在家目錄的 EchoLocal 資料夾。請先取得錄音同意，短錄並回聽，確認儲存後再關閉程式。
 系統睡眠、權限或強制結束可能中斷錄音。聯網及第三方模型均為選用，請自行核對服務費用。
@@ -145,7 +147,7 @@ COMMON = """
 如無法執行，可使用網頁版 https://eric03145100-tech.github.io/Echo-Local/
 """
 
-WIN_NOTES = """Echo Local 1.0　Windows x64
+WIN_NOTES = f"""Echo Local {VERSION}　Windows x64
 
 請先解壓縮，備份筆記並結束正在執行的舊版。
 安裝請雙擊 Install.cmd，完成後在開始功能表選 Echo Local。
@@ -154,7 +156,7 @@ WIN_NOTES = """Echo Local 1.0　Windows x64
 使用期間請保留命令視窗。確認錄音已經儲存後，在命令視窗按 Ctrl+C 結束。未經 Authenticode 簽署。
 """
 
-MAC_NOTES = """Echo Local 1.0　macOS 13 以上
+MAC_NOTES = f"""Echo Local {VERSION}　macOS 13 以上
 
 請先解壓縮，備份筆記並結束正在執行的舊版。
 可將 Echo Local.app 拖到「應用程式」，或執行 Install.command 安裝至家目錄的 Applications。
@@ -198,10 +200,10 @@ def mac(stage, tmp, archive, arch):
     run('codesign', '--force', '--sign', '-', '--timestamp=none', helper)
     manifest = dict(CFBundleName='Echo Local', CFBundleDisplayName='Echo Local',
                     CFBundleIdentifier='app.echolocal.desktop', CFBundlePackageType='APPL',
-                    CFBundleExecutable='EchoLocal', CFBundleShortVersionString='1.0',
-                    CFBundleVersion='1000', CFBundleInfoDictionaryVersion='6.0',
+                    CFBundleExecutable='EchoLocal', CFBundleShortVersionString=VERSION,
+                    CFBundleVersion=BUILD, CFBundleInfoDictionaryVersion='6.0',
                     LSMinimumSystemVersion='13.0', NSHighResolutionCapable=True,
-                    NSMicrophoneUsageDescription='錄製課堂與排練音訊，儲存在這台 Mac。')
+                    NSMicrophoneUsageDescription='錄製課堂音訊，儲存在這台 Mac。')
     (content / 'Info.plist').write_bytes(plistlib.dumps(manifest))
     run('plutil', '-lint', content / 'Info.plist')
     source = tmp / 'launcher.m'
@@ -268,7 +270,7 @@ def probe(exe):
             files = [p for p in sorted(Path('web').rglob('*')) if p.is_file() and
                      not any(x.startswith(('.', '_')) for x in p.relative_to('web').parts)]
             check({'sync-panel.mjs','notes-core.mjs','app.js','index.html','deadlines.mjs'} <=
-                  {p.name for p in files}, 'Incomplete Echo 1.0 build')
+                  {p.name for p in files}, 'Incomplete Echo build')
             for path in files:
                 rel = path.relative_to('web').as_posix()
                 conn.request('GET', '/' if rel == 'index.html' else '/' + rel)
@@ -280,9 +282,9 @@ def probe(exe):
                 body = r.read()
                 check(hashlib.sha256(body).hexdigest() == digest(path), 'Wrong bytes ' + rel)
                 if rel == 'index.html':
-                    check('<title>Echo Local 1.0' in body.decode(), 'Wrong Echo version')
+                    check(f'<title>Echo Local {VERSION}' in body.decode(), 'Wrong Echo version')
                 if rel == 'manifest.webmanifest':
-                    check(json.loads(body)['name'].startswith('Echo Local 1.0'), 'Wrong manifest')
+                    check(json.loads(body)['name'].startswith(f'Echo Local {VERSION}'), 'Wrong manifest')
             conn.request('POST', '/background', b'status', {'Origin': ORIGIN, 'X-Echo': 'local'})
             r = conn.getresponse()
             check(r.status == 200 and r.read().decode() == '待命', 'Background status check failed')
@@ -291,7 +293,7 @@ def probe(exe):
             check(r.status == 403, 'Unapproved background control accepted')
             r.read()
             check(proc.poll() is None, 'Server exited unexpectedly')
-            print('PASS installed Echo 1.0, matched', len(files),
+            print(f'PASS installed Echo {VERSION}, matched', len(files),
                   'embedded files and checked background status and request gating.')
             print('No microphone or browser permission was requested. GUI interaction not tested.')
         finally:
@@ -311,12 +313,12 @@ def main():
     check((win and arch == 'amd64') or (sys.platform == 'darwin' and arch), 'Unsupported host')
     label = 'Windows' if win else 'Mac-' + arch
     OUT.mkdir(exist_ok=True)
-    name = f'EchoLocal-1.0-{label}.zip'
+    name = f'EchoLocal-{VERSION}-{label}.zip'
     archive = OUT / name
     check(not archive.exists(), 'Use a fresh out directory to avoid replacing files.')
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
-        stage = tmp / 'Echo Local 1.0'
+        stage = tmp / f'Echo Local {VERSION}'
         stage.mkdir()
         exe = windows(stage, tmp, archive) if win else mac(stage, tmp, archive, arch)
         probe(exe)

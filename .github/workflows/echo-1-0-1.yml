@@ -1,0 +1,78 @@
+name: Echo 1.0.1 installer checks and artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Build and test the selected installer
+        type: choice
+        default: all
+        options: [all, Windows, Mac-arm64, Mac-amd64, Android]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    if: >-
+      github.repository == 'eric03145100-tech/Echo-Local' &&
+      github.event.repository.visibility == 'public' &&
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/tags/v1.0.1' || github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ inputs.platform == 'all' && fromJSON('["Android","Windows","Mac-arm64","Mac-amd64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+    name: Test ${{ matrix.platform }}
+    runs-on: ${{ fromJSON('{"Android":"ubuntu-24.04","Windows":"windows-2025","Mac-arm64":"macos-15","Mac-amd64":"macos-15-intel"}')[matrix.platform] }}
+    timeout-minutes: 30
+    env:
+      ECHO_VERSION: '1.0.1'
+      TARGET: ${{ matrix.platform }}
+      PYTHONUTF8: '1'
+      PYTHONUNBUFFERED: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/v1.0.1
+          persist-credentials: false
+      - name: Verify tag, application version and import controls
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout-index --all --force
+          grep -Fq "<title>Echo Local $ECHO_VERSION" web/index.html
+          grep -Fq "Echo Local $ECHO_VERSION" web/manifest.webmanifest
+          grep -Fq 'importFiles' web/index.html web/home.js
+          grep -Fq 'textSync' web/index.html web/home.js
+          if grep -nE '劇場排練|syncTxt' web/notes-panel.mjs web/sync-panel.mjs; then exit 1; fi
+      - name: Provision Go
+        if: matrix.platform != 'Android'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Install and test the application
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            Android)
+              TZ=Asia/Taipei node --test tests/*.test.mjs
+              bash .github/workflows/echo-android.sh
+              (cd android-check && zip -q "../out/EchoLocal-$ECHO_VERSION-Android-Tests.zip" android-*.png android-results.txt)
+              ;;
+            Windows) python .github/workflows/echo-desktop.py ;;
+            Mac-*) python3 .github/workflows/echo-desktop.py ;;
+            *) exit 1 ;;
+          esac
+      - name: Upload tested packages for manual release
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: EchoLocal-1.0.1-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: out/EchoLocal-1.0.1-${{ matrix.platform }}*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
