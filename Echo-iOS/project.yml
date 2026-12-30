@@ -17,11 +17,12 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Echo Local
-        CFBundleShortVersionString: "9.5"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "9.7"
+        CFBundleVersion: "7"
         UIBackgroundModes: [audio]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSSpeechRecognitionUsageDescription: 依你的選擇，在此裝置上將已儲存的錄音轉寫成文字，不使用雲端辨識。
         NSMicrophoneUsageDescription: 錄製你選擇的課堂或會議
         NSCameraUsageDescription: 拍攝課堂板書並保留錄音時間
         UILaunchScreen: {}
