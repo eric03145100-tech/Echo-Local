@@ -20,7 +20,7 @@ public class Main extends Activity{
   view.setWebViewClient(new WebViewClient(){
    public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     String u=r.getUrl().toString();
-    if(r.isForMainFrame()&&u.equals(ROOT+"index.html"))return false;
+    if(r.isForMainFrame()&&(u.equals(ROOT+"index.html")||u.equals(ROOT+"lite.html")))return false;
     if(r.isForMainFrame()&&r.hasGesture()&&u.startsWith("https://")&&!u.startsWith(ROOT))try{startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl()));}catch(Exception ignored){}
     return true;
    }
