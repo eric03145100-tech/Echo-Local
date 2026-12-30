@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echo 輕量版 · 錄音與筆記</title>
 <meta name="theme-color" content="#f2f2ec">
-<script src="./appearance.js?v=1.0.1-media.1"></script>
-<link rel="stylesheet" href="./appearance.css?v=1.0.1-media.1">
+<script src="./appearance.js?v=1.0.2"></script>
+<link rel="stylesheet" href="./appearance.css?v=1.0.2">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:14px}header{padding:6px 0 16px}strong{font:700 30px Georgia,serif}strong span{color:var(--accent)}header a{float:right;color:var(--link);padding:10px 0}section{padding:20px;border-radius:17px;background:var(--paper);margin:0 0 15px}section:first-child{background:var(--deck);color:var(--deck-text)}h1{font-size:19px;margin:0 0 8px}p{font-size:14px;margin:8px 0}button,.button,a.button{font:inherit;display:inline-block;text-align:center;color:var(--ink);background:var(--field);padding:10px;border-radius:10px;border:1px solid var(--edge);min-height:44px;margin:3px 4px 3px 0;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:default}#start{background:var(--record);color:var(--record-text);border-color:transparent;font-weight:650}#time{font-size:33px;font-variant-numeric:tabular-nums}input,textarea,audio{width:100%;font:inherit;display:block;margin:6px 0 12px}input,textarea{padding:10px;border:1px solid var(--edge);background:var(--paper);border-radius:10px;color:inherit}textarea{min-height:220px;resize:vertical}input[type=file]{background:none;padding:6px;min-height:44px}#status,#memoState{overflow-wrap:anywhere}#paper,[hidden]{display:none!important}.hint{color:var(--muted)}footer{font-size:14px;color:var(--muted)}#saveText{background:var(--action);color:var(--on-action)}@media(min-width:760px){article{display:flex;align-items:flex-start}section{width:56%;min-width:0}section:first-child{width:44%;margin-right:16px}textarea{min-height:270px}}@media(max-width:380px),(max-height:450px){main{padding:9px}section{padding:12px}header{padding:0 0 6px}button,.button{padding:8px 7px}}@media print{main{display:none}#paper{display:block!important;white-space:pre-wrap;word-wrap:break-word;color:black;font:16px/1.7 sans-serif}}
 
@@ -13,6 +13,7 @@
 <article><section><label class="appearance" title="切換淺色、深色或跟隨系統"></label><h1>錄音</h1><div id="time">00:00:00</div>
 <button id="start">開始錄音</button><button id="pause" disabled>暫停</button><button id="stop" disabled>結束</button>
 <p id="status" role="status">請保持螢幕亮著並留在本頁。鎖屏、切換程式或關閉網頁可能中斷錄音。</p>
+<button id="cancelDecode" hidden>取消轉換</button>
 <audio id="audio" controls hidden></audio>
 <a id="download" class="button" hidden>下載原音</a>
 <label for="file" style="display:block;margin-top:12px">匯入錄音或純文字</label>
@@ -50,6 +51,8 @@ function warn(){el('storage').textContent='本機音檔備援不可用，請下�
 function display(blob,ext,store){
  clip=blob;if(url)URLapi.revokeObjectURL(url);url=URLapi.createObjectURL(blob);
  var audio=el('audio'),link=el('download');audio.src=url;audio.hidden=false;link.href=url;link.download=name()+'.'+ext;link.hidden=false;
+ audio.m4aSource=/^m4a$/i.test(ext)?blob:null;
+ if(audio.watchSource)audio.watchSource();
  if(!store)return;
  revision++;unsafe=true;
  var version=revision;
@@ -105,6 +108,7 @@ function finish(){
 }
 el('start').onclick=function(){
  if(busy||!canRecord||!replace())return;
+ if(el('audio').stopDecode)el('audio').stopDecode();
  busy=true;controls();el('audio').pause();tell('請允許麥克風。');
  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
   stream=s;rec=new MediaRecorder(s);parts=[];var failed=false;
@@ -132,4 +136,63 @@ el('stop').onclick=function(){if(rec&&rec.state!=='inactive'){freeze();rec.stop(
 window.onbeforeunload=function(e){if(busy||dirty||pending||unsafe){e=e||window.event;e.returnValue='尚有錄音或資料未保存。';return e.returnValue}};
 controls();if(!canRecord)tell('此環境不支援麥克風錄音。請以 HTTPS 開啟，或改用系統錄音後匯入。');
 })();
-</script><script>if(window.EchoFiles){var bridge=document.createElement("script");bridge.src="./install.js";document.body.appendChild(bridge)}</script></body></html>
+</script>
+<script type="module">
+// Keep the original URL for downloads and storage. Only the player may
+// switch to a temporary WAV if native M4A playback fails or stalls.
+const player=document.getElementById('audio'), cancel=document.getElementById('cancelDecode')
+const tell=text=>document.getElementById('status').textContent=text
+const nativeError=player.onerror
+let timer,controller,preview
+player.stopDecode=()=>{
+  clearTimeout(timer)
+  player.onerror=nativeError
+  player.onloadedmetadata=null
+  if(controller)controller.abort()
+  controller=null
+  cancel.hidden=true
+}
+cancel.onclick=()=>{player.stopDecode();tell('已取消轉換，仍可下載原音。')}
+player.watchSource=()=>{
+  player.stopDecode()
+  if(preview){URL.revokeObjectURL(preview);preview=null}
+  const file=player.m4aSource
+  if(!file||!window.AbortController)return
+  async function fallback(){
+    if(controller)return
+    clearTimeout(timer)
+    const job=controller=new AbortController()
+    cancel.hidden=false
+    tell('正在準備 M4A 播放…')
+    try{
+      const [{decodeMedia},{wav}]=await Promise.all([
+        import('./decode-media.mjs?v=1.0.2'),import('./wav.mjs?v=1.0.2')
+      ])
+      if(controller!==job)return
+      const pcm=await decodeMedia(file,job.signal,(seconds,message)=>{
+        if(controller===job)tell(message||'已讀取音軌 '+Math.floor(seconds)+' 秒')
+      })
+      if(controller!==job)return
+      if(!pcm.length)throw Error()
+      preview=URL.createObjectURL(wav(pcm))
+      player.stopDecode()
+      player.src=preview
+      tell('已可播放，下載會保留原始 M4A。')
+    }catch(e){
+      if(controller!==job)return
+      player.stopDecode()
+      tell(e instanceof RangeError?'記憶體不足，請分段匯入。仍可下載原音。':'無法播放這個 M4A，仍可下載原音。')
+    }
+  }
+  player.onerror=()=>{if(player.error)fallback()}
+  player.onloadedmetadata=()=>{
+    clearTimeout(timer)
+    if(controller&&!player.error){player.stopDecode();tell('已可播放原音。')}
+  }
+  if(player.error)fallback()
+  else timer=setTimeout(()=>{if(!player.readyState)fallback()},5000)
+}
+// IndexedDB may have restored an earlier file before this module ran.
+player.watchSource()
+</script>
+<script>if(window.EchoFiles){var bridge=document.createElement("script");bridge.src="./install.js";document.body.appendChild(bridge)}</script></body></html>

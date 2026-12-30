@@ -20,4 +20,4 @@ else
 fi
 emmake make -j"${JOBS:-4}" libavformat/libavformat.a libavcodec/libavcodec.a libswresample/libswresample.a libavutil/libavutil.a
 emcc -Oz -I. "$src/decode.c" libavformat/libavformat.a libavcodec/libavcodec.a libswresample/libswresample.a libavutil/libavutil.a \
-  --no-entry -sALLOW_MEMORY_GROWTH -sENVIRONMENT=worker -sFILESYSTEM=0 -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=EchoDecoder -o "$src/decoder.mjs"
+  --no-entry -sASYNCIFY -sASYNCIFY_STACK_SIZE=131072 -sSTACK_SIZE=1048576 -sEXPORTED_RUNTIME_METHODS=ccall -sALLOW_MEMORY_GROWTH -sENVIRONMENT=worker -sFILESYSTEM=0 -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=EchoDecoder -o "$src/decoder.mjs"

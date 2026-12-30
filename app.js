@@ -1,7 +1,9 @@
 import {usable,lessonAction} from './lesson.js'
 import {mountImports} from './imports.mjs'
 import {mountGain} from './gain.mjs'
-import {decodeMedia} from './decode-media.mjs'
+import {decodeMedia,checkAbort} from './decode-media.mjs?v=1.0.2'
+import {stageAudio,clearAbandonedAudio} from './import-audio.mjs?v=1.0.2'
+import {wav} from './wav.mjs?v=1.0.2'
 import {mountVideo} from './video.mjs'
 import {langName,mountLanguages,mountPrecision} from './languages.mjs'
 import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
@@ -73,6 +75,7 @@ function fieldsFor(v){
 }
 sectors();fieldsFor()
 const db=await new Promise((ok,no)=>{let r=indexedDB.open('echo-local-study-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+clearAbandonedAudio(db)
 function io(op,k,v){return new Promise((ok,no)=>{let t=db.transaction('data',op==='get'||op==='getAllKeys'?'readonly':'readwrite'),s=t.objectStore('data'),r=op==='put'?s.put(v,k):op==='getAllKeys'?s.getAllKeys():s[op](k);t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error)})}
 const get=k=>io('get',k),put=(k,v)=>io('put',k,v),keys=()=>io('getAllKeys')
 let s,active=false,processing=0,pending=0,view=0,offset=0,finish=false,clipurl='',stream,ctx,processor,hold=[],samples=0,last=0,worker,queue=[],running=false,ocr,ocrChain=Promise.resolve(),clean=()=>{},rules=await get('rules')||[],building=false
@@ -139,7 +142,7 @@ async function recover(header,pcm,start){
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 // Reject stale tabs after a sync has replaced a document. Keep these markers
 // separate from the ordinary revision, which changes on each local keystroke.
-function persist(r,audioParts=[],signal){
+function persist(r,staged,signal){
  r.rev=id();r.updated=Date.now()
  const key='s'+r.id, snap={...r,events:r.events.slice()}
  return new Promise((ok,no)=>{
@@ -151,7 +154,7 @@ function persist(r,audioParts=[],signal){
   q.onsuccess=()=>{
    if(q.result!==snap.syncMark){stale=true;t.abort();return}
    // Import audio and the document together, or roll both back on storage failure.
-   audioParts.forEach((pcm,i)=>store.put(pcm,r.id+':'+i))
+   staged?.commit(store,r.id)
    store.put(snap,key)
   }
   t.oncomplete=()=>{cleanup();desk?.changed(r);ok(key)}
@@ -160,7 +163,7 @@ function persist(r,audioParts=[],signal){
 }
 function save(){read();invalidate();return persist(s).catch(e=>say(e?.message?.includes('分頁')?e.message:'儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:['戲劇文本','舞台與燈光','排練筆記','劇場排練'].includes($('template').value)?(student()?'大學講義':'一般筆記'):$('template').value,lang:$('lang').value}}
-async function load(a){latestInput='';syncTools?.stop();media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').hidden=true;$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+async function load(a,progress){latestInput='';syncTools?.stop();media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').hidden=true;$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay(progress)}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -358,23 +361,17 @@ async function begin(){
  say('請保持螢幕開啟，避免切換 App。')
  }catch(e){active=false;stream?.getTracks().forEach(t=>t.stop());ctx?.close();say('錄音無法開始，請檢查瀏覽器麥克風權限。'+e.message)}
 }
-function wav(arrays){
- let size=arrays.reduce((a,x)=>a+(x.byteLength??x.size),0),v=new DataView(new ArrayBuffer(44))
- function put(i,t){[...t].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)))}
- put(0,'RIFF');v.setUint32(4,size+36,true);put(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,size,true)
- return new Blob([v.buffer,...arrays],{type:'audio/wav'})
-}
-async function audio(){
- const d=s,blocks=[],batch=[]
- for(let i=0;i<d.parts;i++){
-  const b=await get(d.id+':'+i)
-  if(!b)throw Error('遺失音訊區塊 '+i)
-  batch.push(b)
-  if(batch.length===8||i===d.parts-1)blocks.push(new Blob(batch.splice(0)))
+async function audio(progress){
+ const d=s,blocks=[]
+ for(let i=0;i<d.parts;i+=12){
+  const batch=await Promise.all(Array.from({length:Math.min(12,d.parts-i)},(_,j)=>get(d.id+':'+(i+j))))
+  if(batch.some(b=>!b))throw Error('遺失音訊區塊 '+(i+batch.findIndex(b=>!b)))
+  blocks.push(new Blob(batch))
+  progress?.('正在準備回聽 '+Math.round((i+batch.length)/d.parts*100)+'%')
  }
  return wav(blocks)
 }
-async function replay(){const d=s;let b=await audio();if(d!==s)return;$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value);gain.attach(b,clipurl)}
+async function replay(progress){const d=s;let b=await audio(progress);if(d!==s)return;$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value);gain.attach(b,clipurl)}
 async function stop(){
  if($('note').value.trim())writeNote()
  reserve.end(at());active=false;closeStudio();window.echoPanel(4);processor.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close();wake?.release()
@@ -428,28 +425,29 @@ document.addEventListener('visibilitychange',async()=>{
 
 async function importMedia(file,append,signal,progress){
  if(file.size>220*1024*1024&&!confirm('音軌每小時約需 115 MB 儲存空間。確定要匯入這個大檔案？'))return
+ const staged=stageAudio({put,db,progress})
+ let committed=false
  processing++;actionState()
  try{
   const target=s
-  const parts=await decodeMedia(file,signal,seconds=>progress('已讀取音軌 '+clock(seconds)))
-  signal.throwIfAborted()
+  const length=await decodeMedia(file,signal,(seconds,message)=>{
+   progress(message||'已讀取音軌 '+clock(seconds))
+  },staged.write)
+  checkAbort(signal)
   if(s!==target)throw Error('筆記已切換，請重新匯入。')
   read()
   const separate=s.parts||(!append&&(s.events.length||s.draft))
   if(separate&&!await save())throw Error('無法儲存目前筆記，已取消匯入。')
-  signal.throwIfAborted()
+  checkAbort(signal)
   const next=separate?empty():{...s}
   next.title||=file.name.replace(/\.[^.]+$/,'')
-  next.parts=parts.length
-  next.length=parts.reduce((n,chunk)=>n+chunk.length,0)/16000
+  next.parts=staged.count
+  next.length=length/16000
   progress('正在儲存…')
-  try{await persist(next,parts,signal)}
-  catch(e){
-   if(e.name==='QuotaExceededError')throw Error('裝置空間不足，未匯入音軌。請清出空間後再試。')
-   throw e
-  }
-  parts.length=0
-  await load(next)
+  await persist(next,staged,signal)
+  committed=true
+  progress('已儲存，正在準備回聽…',true)
+  await load(next,progress)
   latestInput=file.name
   const video=media.show(file)
   window.echoPanel(3)
@@ -460,7 +458,15 @@ async function importMedia(file,append,signal,progress){
   }
   finish=true
   say(video?'影片音軌已匯入，可回聽或加入字幕。':'音檔已匯入，可回聽。')
- }finally{processing--;batchDone();render()}
+ }catch(e){
+  if(committed){say('音檔已儲存。回聽載入失敗，請從檔案庫重新開啟。');return}
+  if(signal.aborted)checkAbort(signal)
+  if(e?.name==='QuotaExceededError')throw Error('裝置空間不足，未匯入音軌。請清出空間後再試。')
+  throw e||Error('音軌未能儲存，請檢查裝置空間。')
+ }finally{
+  if(!committed)await staged.discard().catch(()=>{})
+  processing--;batchDone();render()
+ }
 }
 
 function jpg(canvas){return canvas.toDataURL('image/jpeg',.86)}
