@@ -143,6 +143,16 @@ struct RecorderView: View {
     @State private var showCamera = false
     @State private var confirm = false
     @State private var showAssistant = false
+    @State private var showVocabulary = false
+    @StateObject private var vocabulary = Vocabulary()
+    @AppStorage("echo.autoVocabulary") private var autoVocabulary = false
+    @State private var vocabularyDay = Calendar.current.startOfDay(for: Date())
+
+    private var vocabularyTaskID: String? {
+        guard autoVocabulary, phase == .active, let id = vocabulary.selected?.id else { return nil }
+        return id + "." + String(vocabularyDay.timeIntervalSince1970)
+    }
+
     var body: some View {
         VStack {
             if !c.warning.isEmpty { Text(c.warning).foregroundColor(.red) }
@@ -172,12 +182,29 @@ struct RecorderView: View {
                     }
                 }
             }
-            Button { showAssistant = true } label: {
-                Label("詢問 AI 助理", systemImage: "bubble.left.and.bubble.right").frame(minHeight: 44)
+            HStack(spacing: 24) {
+                Button { showVocabulary = true } label: {
+                    Label("詞庫", systemImage: "book").frame(minHeight: 44)
+                }
+                Button { showAssistant = true } label: {
+                    Label("詢問 AI 助理", systemImage: "bubble.left.and.bubble.right").frame(minHeight: 44)
+                }
             }
         }.padding().onAppear { c.refresh() }
+        .sheet(isPresented: $showVocabulary) {
+            VocabularyView(book: vocabulary, recording: c.recorder != nil, online: $autoVocabulary) { word in
+                note += (note.isEmpty ? "" : " ") + word
+            }
+        }
         .sheet(isPresented: $showAssistant) {
             AssistantView(files: (c.recorder.map { [$0.url] } ?? []) + c.files)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            vocabularyDay = Calendar.current.startOfDay(for: Date())
+        }
+        .task(id: vocabularyTaskID) {
+            guard vocabularyTaskID != nil, !Task.isCancelled else { return }
+            await vocabulary.refresh()
         }
         .onChange(of: phase) { value in c.checkBackground(value) }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { n in
