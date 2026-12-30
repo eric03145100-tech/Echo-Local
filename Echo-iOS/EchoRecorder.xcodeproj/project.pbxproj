@@ -60,6 +60,8 @@
 				<string>000000000000000000000006</string>
 				<string>000000000000000000000011</string>
 				<string>000000000000000000000013</string>
+				<string>000000000000000000000015</string>
+				<string>000000000000000000000017</string>
 				<string>000000000000000000000004</string>
 			</array>
 			<key>isa</key>
@@ -150,6 +152,7 @@
 				<string>00000000000000000000000C</string>
 				<string>000000000000000000000012</string>
 				<string>000000000000000000000014</string>
+				<string>000000000000000000000016</string>
 			</array>
 			<key>isa</key>
 			<string>PBXSourcesBuildPhase</string>
@@ -172,7 +175,9 @@
 			<key>buildActionMask</key>
 			<string>2147483647</string>
 			<key>files</key>
-			<array/>
+			<array>
+				<string>000000000000000000000018</string>
+			</array>
 			<key>isa</key>
 			<string>PBXResourcesBuildPhase</string>
 			<key>runOnlyForDeploymentPostprocessing</key>
@@ -302,6 +307,42 @@
 		<dict>
 			<key>fileRef</key>
 			<string>000000000000000000000013</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>000000000000000000000015</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>App/Vocabulary.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>000000000000000000000016</key>
+		<dict>
+			<key>fileRef</key>
+			<string>000000000000000000000015</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>000000000000000000000017</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>text.json</string>
+			<key>path</key>
+			<string>App/academic.json</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>000000000000000000000018</key>
+		<dict>
+			<key>fileRef</key>
+			<string>000000000000000000000017</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
