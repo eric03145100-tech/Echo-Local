@@ -1,0 +1,14 @@
+ObjC.import('Foundation')
+ObjC.import('AVFoundation')
+function run(args){
+ const fm=$.NSFileManager.defaultManager
+ const rec=$.AVAudioRecorder.alloc.initWithURLSettingsError($.NSURL.fileURLWithPath(args[0]),$({AVFormatIDKey:1819304813,AVSampleRateKey:16000,AVNumberOfChannelsKey:1,AVLinearPCMBitDepthKey:16}),null)
+ if(!rec.record) throw Error('Microphone unavailable')
+ try{
+  fm.createFileAtPathContentsAttributes(args[2],$.NSData.data,null)
+  while(!fm.fileExistsAtPath(args[1])){
+   if(!rec.isRecording) throw Error('Audio interrupted')
+   $.NSThread.sleepForTimeInterval(0.2)
+  }
+ }finally{rec.stop}
+}

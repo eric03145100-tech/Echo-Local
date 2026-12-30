@@ -1,0 +1,17 @@
+out/
+*.p12
+*.keystore
+*.jks
+*.mobileprovision
+*.pass
+*.pem
+*.key
+.env*
+*.m4a
+*.wav
+*.webm
+*.zip
+*.apk
+*.idsig
+.DS_Store
+xcuserdata/

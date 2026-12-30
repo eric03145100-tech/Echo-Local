@@ -1,0 +1,116 @@
+import {Document,Paragraph,TextRun,HeadingLevel,ImageRun,Packer,jsPDF} from './vendor.js'
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')
+const patterns={
+'小組討論':'討論焦點/討論|問題|提議|建議;共識與分歧/決定|同意|不同意|保留|決議;分工與期限/負責|分工|繳交|截止|下週',
+'設計評圖':'設計構想/概念|構想|設計|意象;老師回饋/建議|問題|老師|評圖|不清楚;修改與繳交/改|調整|補|繳交|下週|尺寸',
+'一般筆記':'主要內容/重點|主要|提到|討論;問題與想法/問題|想法|為什麼|如何;後續事項/需要|待辦|下次|提醒',
+'大學講義':'概念與定義/定義|稱為|意思|概念|理論;例證與方法/例|方法|比較|實驗|因為;評量與作業/考|作業|繳交|報告',
+'考前複習':'名詞解釋/定義|名詞|稱為;比較與應用/差異|比較|例|應用;老師提到的評量/考試|期中|期末|配分',
+'舞台與燈光':'空間與尺寸/舞台|舞臺|公分|比例|走位|尺寸;燈位與技術/燈|光|Cue|DMX|電;修正與驗收/改|調整|確認|注意',
+'戲劇文本':'人物與動機/角色|人物|主角|欲望|動機;情節與衝突/幕|場|衝突|轉折;文本與詮釋/臺詞|台詞|象徵|文本|作者',
+'實驗紀錄':'目的與假設/目的|假設;材料與流程/材料|步驟|方法;結果與誤差/結果|誤差|觀察',
+'田野觀察':'時間與場域/地點|時間|場地;實際觀察/看到|觀察|發現;疑問與反思/疑問|可能|反思',
+'教學回顧':'教學目標/目標|學習;學生回饋/學生|問題|回答;下次調整/下次|修正',
+'研究訪談':'問題與脈絡/為什麼|如何|背景;經驗與說法/覺得|認為|曾經;追問/請問|還有|補充',
+'專案會議':'進度/進度|完成;決策與依據/決議|同意|決定;待辦與負責人/負責|截止|待辦',
+'個案交接':'原文紀錄/個案|主訴|自述;已提及的處置/處理|執行;交接與待核/交接|核對|待確認',
+'法規研討':'法條與爭點/條|法|爭點;意見與依據/主張|根據|認為;未決事項/尚未|待確認',
+'財務簡報':'數據與單位/元|萬|百分|%;期間與比較/年|季|月;風險/變動|風險',
+'排練筆記':'場次與走位/場|幕|走位;表演回饋/表演|動作|情緒;下次排練/下次|調整|排練'}
+const more={
+'備課與教材':'課程目標 教材 活動','學生提問':'疑問 回答 後續','文獻研討':'作者 方法 限制','進度與風險':'里程碑 風險 因應','需求訪談':'需求 痛點 驗收','設計評圖':'概念 評論 修改','技術交接':'規格 操作 異常','品質檢討':'瑕疵 原因 改善','工地紀錄':'施工 工安 驗收','產品設計':'使用者 原型 測試','督導討論':'個案 督導 追蹤','衛教課程':'說明 注意 提問','政策公聽會':'提案 意見 回應','案件紀錄':'事實 證據 進度','內控稽核':'流程 缺失 改善','經營會議':'業績 成本 決議','客戶訪談':'客戶 需求 回覆','服務交接':'狀況 處理 交接','銷售培訓':'產品 提問 示範','採訪紀錄':'背景 受訪 補充','影音企劃':'腳本 鏡頭 剪輯','現場巡查':'地點 異常 改善','作業交班':'完成 未完成 交接','服務訓練':'流程 案例 練習'}
+const custom=new Map()
+export function register(key,names){
+ if(typeof key==='string'&&/^(自訂|技能) · /.test(key)&&Array.isArray(names)&&names.every(n=>typeof n==='string'&&n.length<=32))custom.set(key,names.slice(0,10))
+}
+export function headings(k){return custom.get(k)|| patterns[k]?.split(';').map(x=>x.split('/')[0])||more[k]?.split(' ')||['主題','待辦']}
+export function sections(kind,rows){
+ if(custom.has(kind))return custom.get(kind).map(name=>{
+  let keys=[name,...(name.match(/[一-龥]{2}|[a-z0-9]+/ig)||[])]
+  if(/尺寸|比例/.test(name))keys.push('公分','公尺','毫米','cm','mm','比例','台口')
+  if(/要求|建議|意見|回饋/.test(name))keys.push('應該','老師','改成','建議','調整')
+  if(/作業|期限|待辦/.test(name))keys.push('繳交','下週','截止','負責','記得')
+  return [name,rows.filter(e=>keys.some(k=>e.text.toLowerCase().includes(k.toLowerCase())))]
+ })
+ const rules=patterns[kind]||more[kind]?.split(' ').map(k=>k+'/'+k).join(';')||'主題/主題|討論|說明;待辦/待辦|需要|完成'
+ return rules.split(';').map(part=>{const [name,reg]=part.split('/'),match=RegExp(reg,'i');return [name,rows.filter(e=>match.test(e.text))]})
+}
+function blocks(s,review,{priority,clock,learned}){
+ const rows=s.events.slice().sort((a,b)=>(a.t??-1)-(b.t??-1)),out=[],h=t=>out.push(['h',t]),p=t=>out.push(['p',String(t)])
+ const tag=e=>'['+clock(e.t)+'] '+(e.star?'★ ':'')+(e.label||e.kind)+'　'
+ const kind=review?'考前複習':s.template
+ out.push(['title',s.title||kind]);p(s.role+'　／　'+kind+'　'+(s.job||''))
+ p('音訊 '+clock(s.length)+'　·　'+rows.length+' 筆紀錄　·　'+rows.filter(e=>e.asset).length+' 筆教材與圖像')
+ p('原句分類僅供查找。初稿與圖片辨識可能有誤，未記錄的內容一律未知。')
+ const voice=rows.filter(e=>e.kind==='錄音初稿'||e.kind==='精轉')
+ if(s.failed||s.parts&&!voice.length||rows.some(e=>e.unknown||e.kind==='未讀取'))p('注意：音訊或附件有未確認項目。請查看末尾核對清單。')
+ h('01　重點索引')
+ const highlights=rows.filter(priority)
+ if(!highlights.length)p('不清楚')
+ for(let e of highlights.slice(0,30))p(tag(e)+e.text.slice(0,210)+(e.text.length>210?'…':''))
+ if(highlights.length>30)p('其他重點見完整時間軸。')
+ h('02　'+kind+' · 原文整理')
+ for(let [name,found] of sections(kind,rows)){
+ out.push(['sub',name]);if(!found.length)p('不清楚')
+ for(let e of found.slice(0,12))p(tag(e)+e.text.slice(0,380)+(e.text.length>380?'…':''))
+ }
+ h('03　概念關聯與自我測驗')
+ let seen=new Set(),qs=0
+ for(let e of [...highlights,...rows]){
+ let key=(e.hits||[]).find(w=>!seen.has(w))
+ if(!key||!e.text)continue;seen.add(key);qs++
+ out.push(['sub',qs+'　'+key+' → '+(e.label||e.kind)+' → '+clock(e.t)])
+ p('練習題（依原文挖空）　'+e.text.slice(Math.max(0,e.text.indexOf(key)-45),Math.max(0,e.text.indexOf(key))+90).replaceAll(key,'＿＿＿'))
+ p('對照答案　'+key)
+ if(qs>=20)break
+ }
+ if(!qs){
+ for(let e of rows.filter(e=>e.text&&!e.unknown).slice(0,5)){p('自我練習　回想 '+clock(e.t)+' 記錄了什麼？');p('原文對照　'+e.text.slice(0,240))}
+ }
+ h('04　完整時間軸與附件')
+ for(let e of rows){
+ out.push(['sub',tag(e)+(e.ocr?' · '+e.ocr:'')]);if(e.img)out.push(['img',e.img])
+ if(e.text)p(e.text)
+ if(e.original!=null&&e.original!==e.text)p('修正前　'+e.original)
+ }
+ h('05　核對清單')
+ let gaps=[],last=0
+ for(let e of voice){if(e.t>last+2)gaps.push([last,e.t]);last=Math.max(last,e.end||e.t)}
+ if(s.length>last+2)gaps.push([last,s.length])
+ for(let [a,b] of gaps)p('無逐字稿時間　'+clock(a)+' – '+clock(b)+'（可能為靜音或未辨識）')
+ for(let e of rows.filter(e=>e.unknown||e.kind==='未讀取'||e.ocr))p(tag(e)+(e.ocr||'請回查原始資料'))
+ p('逐字稿共 '+voice.length+' 段。未自動核實內容是否完整。照片、板書和專名請對照原件。')
+ return out
+}
+export async function publish(s,review,api,emit){
+ const items=blocks(s,review,api)
+ let html='<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{max-width:850px;margin:5% auto;padding:0 5%;font:17px/1.75 system-ui;color:#193c42}h2{color:#107469;border-top:2px solid;padding-top:14px}h3{font-size:17px;color:#805523}img{max-width:100%;max-height:75vh}p{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid} @media print{aside{display:none}}nav{display:flex;flex-wrap:wrap;gap:12px}a{color:#075a54}audio{max-width:100%}h1,h2{overflow-wrap:anywhere}@media print{nav,input,audio{display:none}img{break-inside:avoid}p{orphans:3;widows:3}}</style><aside>選擇原音回聽 <input type=file id=f accept="audio/*"><audio controls id=a></audio></aside>'
+ let idx=0
+ html+='<nav aria-label="章節">'+items.filter(([k])=>k==='h').map(([,t],i)=>'<a href="#part'+i+'">'+esc(t)+'</a>').join(' ')+'</nav>'
+ for(let [type,t] of items){let tag={title:'h1',h:'h2',sub:'h3',p:'p'}[type];html+=type==='img'?'<img src="'+t+'">':'<'+tag+(type==='h'?' id="part'+idx+++'"':'')+'>'+esc(t).replace(/^\[(\d\d):(\d\d):(\d\d)\]/,(_,h,m,z)=>'<button onclick="a.currentTime='+(3600*h+60*m+Number(z))+';a.play()">'+h+':'+m+':'+z+'</button>')+'</'+tag+'>'}
+ html+='<script>f.onchange=()=>a.src=URL.createObjectURL(f.files[0])</script></html>'
+ emit('html',new Blob([html],{type:'text/html;charset=utf-8'}))
+ let children=[],pdf=new jsPDF({unit:'pt',format:'a4',compress:true}),can=document.createElement('canvas')
+ can.width=1240;can.height=1754;let g=can.getContext('2d'),y=0,pg=0
+ function fresh(){g.fillStyle='#ffffff';g.fillRect(0,0,1240,1754);g.fillStyle='#167369';g.font='bold 24px sans-serif';g.fillText('ECHO   /   隨堂筆記',86,74);g.fillText(String(++pg).padStart(2,'0'),1100,74);g.fillRect(86,96,1068,3);y=154}
+ function finish(){if(pg>1)pdf.addPage();pdf.addImage(can.toDataURL('image/jpeg',.89),'JPEG',0,0,595.28,841.89)}
+ function need(n){if(y+n>1665){finish();fresh()}}
+ fresh()
+ for(let [kind,t] of items){
+ if(kind==='img'){
+ let im=new Image();im.src=t;await im.decode();let k=Math.min(1050/im.width,1120/im.height),w=Math.round(k*im.width),h=Math.round(k*im.height)
+ need(h);g.drawImage(im,88,y,w,h);y+=h+22
+ children.push(new Paragraph({children:[new ImageRun({data:Uint8Array.from(atob(t.split(',')[1]),c=>c.charCodeAt(0)),type:'jpg',transformation:{width:Math.round(w*.52),height:Math.round(h*.52)}})]}));continue
+ }
+ let size={p:27,title:50,h:36,sub:29}[kind],color={p:'1D373D',title:'12363C',h:'116B5D',sub:'795825'}[kind]
+ for(let para of t.split('\n')){
+ children.push(new Paragraph({spacing:{before:kind==='h'?250:40,after:110},keepNext:kind==='h'||kind==='sub',children:[new TextRun({text:para.replace(/[\x00-\x08\x0B-\x1F]/g,''),size:Math.round(size*.85),font:'Microsoft JhengHei',bold:kind!=='p',color})]}))
+ let font=(kind==='p'?'':'bold ')+size+'px sans-serif',line='',width=0
+ function write(){need(size*1.5);g.fillStyle='#'+color;g.font=font;g.fillText(line,88,y);y+=size*1.52;line='';width=0}
+ g.font=font
+ for(let ch of para){let m=g.measureText(ch).width;if(width+m>1050)write();line+=ch;width+=m}write();y+=10
+ }
+ }
+ finish();emit('pdf',pdf.output('blob'))
+ emit('docx',await Packer.toBlob(new Document({sections:[{children}]})))
+}
