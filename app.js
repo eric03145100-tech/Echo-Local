@@ -1,3 +1,7 @@
+import {mountCommons} from './commons.js'
+import {home} from './home.js'
+import {mountReview} from './review.js'
+let desk
 import {initSpeech} from './speech.js'
 import {study,scope} from './academics.js'
 import {mountNetwork} from './network.js'
@@ -71,7 +75,10 @@ select()
 const tw=OpenCC.Converter({from:'cn',to:'tw'})
 const controls=['title','role','industry','field','template','lang']
 function read(){for(let k of controls)s[k]=$(k).value;focusField(scope(s));s.templateSections=s.template.startsWith('自訂 · ')?headings(s.template):null;s.draft=$('note').value}
-function invalidate(){$('downloads').replaceChildren()}
+function invalidate(){
+ for(const a of $('downloads').querySelectorAll('a'))if(a.href.startsWith('blob:'))URL.revokeObjectURL(a.href)
+ $('downloads').replaceChildren()
+}
 
 async function recover(header,pcm,start){
  let r={...empty(),...header,id:id(),title:header.title+'（復原副本）',length:pcm.length/16000,failed:true}
@@ -83,10 +90,10 @@ async function recover(header,pcm,start){
  await persist(r);say('已另存較長的收音，請至檔案庫回聽復原副本。')
 }
 const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
-function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r)}
+function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r).then(k=>{desk?.changed(r);return k})}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {course:s?.course||'',campus:s?.campus||'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){$('play').pause();noteTime=null;s=a;for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+async function load(a){$('play').pause();noteTime=null;s=a;if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -122,6 +129,7 @@ function mapHTML(rows){let groups=new Map()
  for(let e of rows){if(!e.text&&!e.img)continue;let k=e.star?'★ 親自標記':e.hits?.[0]||e.kind;let a=groups.get(k)||[];a.push(e);groups.set(k,a)}
  return '<h3>'+txt(s.title||s.template)+'</h3><div class="map">'+[...groups].map(([k,a])=>'<div><strong>'+txt(k)+'</strong><br>'+a.map(e=>'<button data-jump="'+e.id+'">'+clock(e.t)+' '+txt((e.text||e.kind).slice(0,28))+'</button>').join(' ')+'</div>').join('')+'</div>'}
 function render(){
+ desk?.refresh()
  showCast()
  let freq=new Map()
  for(let e of s.events)for(let w of e.hits||[])freq.set(w,(freq.get(w)||0)+1)
@@ -144,7 +152,7 @@ function render(){
  let q=$('ask').value.toLowerCase().trim(),parts=q.replace(/老師|提到|什麼|哪些|如何|為什麼|請問|多少|有沒有|[？?的了是嗎呢]/g,' ').split(/\s+/).filter(Boolean)
  a=a.filter(e=>parts.length&&parts.every(p=>e.text.toLowerCase().includes(p)))
  }
- $('feed').innerHTML=a.reverse().map(e=>'<div class="item '+(e.star?'star':'')+'" id="i'+e.id+'"><div class="row"><button data-play="'+e.id+'">'+clock(e.t)+'</button><span class="tag">'+txt(e.label||e.kind)+txt(e.ocr?' · '+e.ocr:'')+'</span><span class="grow"></span><button data-star="'+e.id+'">'+(e.star?'★':'☆')+'</button><button data-edit="'+e.id+'">編輯</button></div>'+ (e.img?'<img loading="lazy" src="'+e.img+'">':'')+txt(e.text)+(e.hits?.length?'<br><small>術語　'+txt(e.hits.slice(0,6).join('、'))+'</small>':'')+(e.kind==='錄音初稿'&&learned(e.text).length?'<br><small>學習建議　'+txt(learned(e.text).map(r=>r.from+' → '+r.to).join('、'))+'</small>':'')+'</div>').join('')||'<p class="muted">'+(view===3?'不清楚':view===1?'尚無可核對的重點。標記重要時刻或記下老師的原話。':'第一筆筆記、錄音片段或投影片會出現在這裡。')+'</p>'
+ $('feed').innerHTML=a.reverse().map(e=>'<div class="item '+(e.star?'star':'')+'" id="i'+e.id+'"><div class="row"><button data-play="'+e.id+'">'+clock(e.t)+'</button><span class="tag">'+txt(e.task?(e.done?'待辦 · 已完成':'待辦 · 未完成'):e.label||e.kind)+txt(e.ocr?' · '+e.ocr:'')+'</span><span class="grow"></span><button data-star="'+e.id+'">'+(e.star?'★':'☆')+'</button><button data-edit="'+e.id+'">編輯</button></div>'+ (e.img?'<img loading="lazy" src="'+e.img+'">':'')+txt(e.text)+(e.hits?.length?'<br><small>術語　'+txt(e.hits.slice(0,6).join('、'))+'</small>':'')+(e.kind==='錄音初稿'&&learned(e.text).length?'<br><small>學習建議　'+txt(learned(e.text).map(r=>r.from+' → '+r.to).join('、'))+'</small>':'')+'</div>').join('')||'<p class="muted">'+(view===3?'不清楚':view===1?'尚無可核對的重點。標記重要時刻或記下老師的原話。':'第一筆筆記、錄音片段或投影片會出現在這裡。')+'</p>'
 }
 for(let k of controls)$(k).onchange=()=>{
  const change=['role','industry','field'].includes(k)
@@ -248,13 +256,22 @@ async function begin(){
  }catch(e){active=false;stream?.getTracks().forEach(t=>t.stop());ctx?.close();say('錄音無法開始，請檢查瀏覽器麥克風權限。'+e.message)}
 }
 function wav(arrays){
- let size=arrays.reduce((a,x)=>a+x.byteLength,0),v=new DataView(new ArrayBuffer(44))
+ let size=arrays.reduce((a,x)=>a+(x.byteLength??x.size),0),v=new DataView(new ArrayBuffer(44))
  function put(i,t){[...t].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)))}
  put(0,'RIFF');v.setUint32(4,size+36,true);put(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,size,true)
  return new Blob([v.buffer,...arrays],{type:'audio/wav'})
 }
-async function audio(){let blocks=[];for(let i=0;i<s.parts;i++){let b=await get(s.id+':'+i);if(!b)throw Error('遺失音訊區塊 '+i);blocks.push(b)}return wav(blocks)}
-async function replay(){let b=await audio();$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value)}
+async function audio(){
+ const d=s,blocks=[],batch=[]
+ for(let i=0;i<d.parts;i++){
+  const b=await get(d.id+':'+i)
+  if(!b)throw Error('遺失音訊區塊 '+i)
+  batch.push(b)
+  if(batch.length===8||i===d.parts-1)blocks.push(new Blob(batch.splice(0)))
+ }
+ return wav(blocks)
+}
+async function replay(){const d=s;let b=await audio();if(d!==s)return;$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value)}
 async function stop(){
  if($('note').value.trim())writeNote()
  reserve.end(at());active=false;closeStudio();window.echoPanel(4);processor.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close();wake?.release()
@@ -272,6 +289,7 @@ function openStudio(){
  view=0;render();$('composer').classList.remove('writing');$('pause').focus()
 }
 function closeStudio(){
+ desk?.refresh()
  for(let [el,p,b] of positions.reverse())p.insertBefore(el,b)
  positions=[];$('studio').hidden=true;document.querySelector('main').inert=false;document.body.style.overflow=''
  if(!active){paused=false;$('pause').textContent='暫停';$('studio').classList.remove('paused')}
@@ -390,9 +408,20 @@ async function build(review){
  if($('note').value.trim())writeNote()
  if(!s.events.length&&!s.parts)return say('還沒有可整理的內容。')
  building=true;let snap=structuredClone(s)
- try{say('正在產生 Word、HTML、PDF…');$('downloads').replaceChildren()
+ try{say('正在繪製圖解並產生 Word、HTML、PDF…');invalidate()
  let base=review?'考前複習':'詳細講義'
- await publish(snap,review,stats(),(ext,b)=>link($('downloads'),base+'.'+ext,b))
+ await publish(snap,review,stats(),(ext,b)=>{
+  const a=link($('downloads'),base+'.'+ext,b)
+  if(ext==='html'){
+   const view=document.createElement('button');view.textContent='預覽圖解';view.className='primary'
+   view.onclick=async()=>{
+    const html=await b.text()
+    modal('圖解講義','<iframe id="bookFrame" title="圖解講義預覽" sandbox="" style="display:block;width:100%;height:calc(var(--usable,100dvh) - 130px);border:none"></iframe>')
+    $('bookFrame').srcdoc=html.replace(/<aside>[\s\S]*?<\/aside>/,'').replace(/<script>[\s\S]*?<\/script>/,'').replace(/ onclick="[^"]*"/g,'')
+   }
+   $('downloads').prepend(view)
+  }
+ })
  say('三種格式已備妥，請點選儲存。'+(snap.failed?'曾有中斷或未完成段落，請核對原音。':'請檢查辨識和原文是否一致。'))
  }catch(e){say('未完全匯出，請備份後重試。'+e.message)}finally{building=false}
 }
@@ -550,6 +579,11 @@ window.addEventListener('unhandledrejection',e=>say('操作未完成 · '+String
 let voiceVersion=null
 const releaseVoice=()=>{worker?.terminate();worker=null;voiceVersion=null}
 const speech=await initSpeech({doc:()=>s,get,put,scope,tw,busy:()=>busy()||modelBusy(),release:releaseVoice}).catch(()=>({focus(){},interrupt(){},review(){},current(){return null}}))
+desk=home({$,get,keys,doc:()=>s,load,save,blocked:busy,active:()=>active,filename,day,clock,say,render,event})
+mountReview({$,get,put,doc:()=>s,active:()=>active,clock,open:$('studyNow')})
+$('make').textContent='製作圖解講義'
+$('flow').insertAdjacentHTML('afterend','<p class="bookHint">依原文繪製圖解。若要指定步驟，可在一則手記寫下「提出問題 → 蒐集資料 → 分析結果」。配圖會附上出處。</p>')
+mountCommons({$,doc:()=>s,save:async()=>{if(!await save())throw Error('儲存失敗');render()},blocked:busy,say,anchor:$('flow').nextElementSibling})
 await school.init()
 const first=school.last()
 if(first)fieldsFor(first.field)
@@ -578,7 +612,7 @@ for(let [k,ext] of [['asMd','md'],['asText','txt'],['asSrt','srt']])$(k).onclick
   const stamp=n=>new Date(n*1000).toISOString().slice(11,23).replace('.',',')
   result=rows.filter(e=>e.kind===(precise?'精轉':'錄音初稿')&&!e.unknown&&Number.isFinite(e.t)&&Number.isFinite(e.end)).map((e,i)=>(i+1)+'\n'+stamp(e.t)+' --> '+stamp(e.end)+'\n'+e.text.replace(/\n+/g,' ')).join('\n\n')
  }else{
-  result=rows.map(e=>'['+clock(e.t)+'] '+e.kind+'　'+e.text).join('\n\n')
+  result=rows.map(e=>'['+clock(e.t)+'] '+e.kind+'　'+(e.task?(e.done?'[x] ':'[ ] '):'')+e.text).join('\n\n')
   if(ext==='md')result='# '+filename(s)+'\n\n'+sections(s.template,rows).map(([name,items])=>'## '+name+'\n'+(items.map(e=>'- '+clock(e.t)+' '+e.text).join('\n')||'不清楚')).join('\n\n')+'\n\n## 完整時間軸\n'+result
  }
  if(!result)return say('不清楚，尚無可匯出的對應內容。')
