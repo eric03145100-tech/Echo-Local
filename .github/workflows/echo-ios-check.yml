@@ -1,4 +1,4 @@
-name: Echo 9.7 iOS build and simulator
+name: Echo 9.8 iOS build and simulator
 
 on:
   workflow_dispatch:
@@ -33,17 +33,20 @@ jobs:
           import plistlib, sys
           with open(sys.argv[1], 'rb') as stream:
               info=plistlib.load(stream)
-          assert info.get('CFBundleShortVersionString') in ('9.7','9.7.0'), 'Expected iOS 9.7'
-          assert str(info.get('CFBundleVersion')) == '7', 'Expected build number 7'
+          assert info.get('CFBundleShortVersionString') in ('9.8','9.8.0'), 'Expected iOS 9.8'
+          assert str(info.get('CFBundleVersion')) == '8', 'Expected build number 8'
           assert 'audio' in info.get('UIBackgroundModes',[]), 'Missing background audio mode'
           for k in ['NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription']:
               assert isinstance(info.get(k),str) and info[k].strip(), 'Missing '+k
-          print('Verified Echo 9.7 (7) metadata:',sys.argv[1])
+          print('Verified Echo 9.8 (8) metadata:',sys.argv[1])
           PY
           python3 "$RUNNER_TEMP/check-plist.py" Info.plist
           xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
             App/Assistant.swift Tests/AssistantTests.swift -o "$RUNNER_TEMP/assistant-tests"
           "$RUNNER_TEMP/assistant-tests"
+          xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
+            App/VoiceGain.swift Tests/VoiceGainTests.swift -o "$RUNNER_TEMP/gain-tests"
+          "$RUNNER_TEMP/gain-tests"
 
       - name: Build for physical iOS devices without signing
         run: |
