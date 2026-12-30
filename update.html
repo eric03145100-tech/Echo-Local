@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="./icon-192.png">
+<title>更新 Echo Local · 匯入檔案</title>
+<style>
+:root{color-scheme:light dark;background:#f2f2ec;color:#263b3c;font:17px/1.7 system-ui,sans-serif}
+main{max-width:28rem;margin:15vh auto;padding:1.4rem}
+b{font:700 32px Georgia,serif;letter-spacing:-1px}
+h1{font-size:1.34rem;margin:1.75rem 0 .5rem}
+p{margin:0 0 1.25rem}
+button{font:inherit;background:#216452;color:white;padding:.55rem 1.2rem;border:0;border-radius:10px;cursor:pointer}
+@media(prefers-color-scheme:dark){:root{background:#162424;color:#e5eee7}button{background:#99d5bd;color:#142726}}
+</style>
+<main><b>Echo.</b><h1>準備匯入檔案</h1>
+<p id="status" role="status">正在檢查網頁版與 M4A 解碼器…</p>
+<button hidden onclick="location.reload()">重新檢查</button>
+<noscript>請用已開啟 JavaScript 的瀏覽器開啟本頁。</noscript>
+</main>
+<script>
+(async()=>{
+ const status=document.querySelector('#status'),retry=document.querySelector('button')
+ const open=()=>location.replace('./?import=open')
+ const fail=()=>{status.textContent='更新未完成。請確認網路連線和可用空間後重試。已儲存的筆記會保留。';retry.hidden=false}
+ const sw=navigator.serviceWorker
+ if(!sw||!sw.controller)return open()
+ try{
+  const reg=await sw.register('./sw.js',{updateViaCache:'none'})
+  await reg.update()
+  // Earlier Echo versions match every query string to the old app. Use a
+  // dedicated URL and wait for the new worker before navigating to the importer.
+  const deadline=Date.now()+60000
+  let checked
+  sw.addEventListener('message',e=>{
+   if(e.data==='close-other-tabs'&&e.source===reg.active&&e.source===sw.controller&&!reg.waiting){
+    checked=e.source
+   }else if(e.data==='close-other-tabs'){
+    status.textContent='請先儲存筆記，再關閉其他 Echo 分頁和視窗。保留這一頁，更新完成後會自動開啟匯入檔案。'
+    retry.hidden=false
+   }
+   if(e.data==='update-ready')checked=e.source
+  })
+  while(Date.now()<deadline){
+   if(checked&&checked===sw.controller&&checked.state==='activated')return open()
+   if(!reg.installing){
+    const worker=reg.waiting||reg.active
+    if(worker&&worker.state!=='redundant')worker.postMessage('check-update')
+   }
+   await new Promise(resolve=>setTimeout(resolve,500))
+  }
+  if(retry.hidden)fail()
+ }catch{fail()}
+})()
+</script>
+</html>

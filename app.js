@@ -947,3 +947,4 @@ mountImports({$,modal,doc:()=>s,active:()=>active,blocked:()=>busy()||modelBusy(
 }})
 mountStorage({button:$('cloud'),modal,guard,bundle,restore,current:()=>s,save,privateSync:null})
 if(new URLSearchParams(location.search).get('sync')==='open'&&!$('dialog').open)openSync()
+if(new URLSearchParams(location.search).get('import')==='open'&&!$('dialog').open)$('importFiles').click()
