@@ -1,5 +1,7 @@
 if('serviceWorker' in navigator && !['127.0.0.1','appassets.androidplatform.net'].includes(location.hostname)){
- navigator.serviceWorker.register('./sw.js').catch(()=>{document.getElementById('syncState').textContent='離線快取未完成。仍可使用本機檔案庫。'})
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+  .then(()=>navigator.serviceWorker.ready)
+  .then(reg=>reg.active?.postMessage('prepare-models')).catch(()=>{document.getElementById('syncState').textContent='離線快取未完成。仍可使用本機檔案庫。'})
 }
 if(window.EchoFiles){
  let active=false

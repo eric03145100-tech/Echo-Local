@@ -6,6 +6,8 @@
 
 ## 1.0.2｜M4A 匯入與回聽
 
+若看到舊版提示「無法讀取音訊，請試 WAV 或 MP3」，請先儲存，再用同一個瀏覽器[更新網頁版並開啟匯入檔案](https://eric03145100-tech.github.io/Echo-Local/update.html)。關閉其他 Echo 視窗，保留更新頁。請勿清除網站資料，以免遺失本機筆記。Windows 安裝版請先結束舊版 EchoLocal.exe（含主控台），再開啟 [Windows 1.0.2](https://github.com/eric03145100-tech/Echo-Local/releases/download/v1.0.2/EchoLocal-1.0.2-Windows.zip)。
+
 按「匯入檔案」選擇 M4A。匯入時會顯示音軌讀取時間、儲存與回聽準備進度。短錄音會先嘗試裝置解碼，長錄音分段讀取、暫存與寫入。選檔後如果無法取得內容，請確認已從 iCloud、OneDrive 或 Google 雲端硬碟下載完整檔案。取消匯入或解碼失敗時會保留原筆記。回聽和產生逐字稿是分開的步驟。
 
 - Android 可從系統檔案選擇器匯入。部分雲端檔案需先在應用程式快取建立副本。測試 APK 會與 1.0.1 並存，請先在舊版備份 ZIP，再從新版匯入。

@@ -1,22 +1,32 @@
-import json,pathlib
-w=pathlib.Path('web')
-files=sorted('./'+p.relative_to(w).as_posix() for p in w.rglob('*') if p.is_file() and (p.parent.name!='codec' or p.suffix in {'.mjs','.wasm','.txt'}) and p.name not in {'sw.js','.nojekyll'})
-(w/'sw.js').write_text('const assets='+json.dumps(files)+r'''
-const prefix='echo-local-'+self.registration.scope+'-',v=prefix+'1.0.2'
-self.addEventListener('install',e=>e.waitUntil((async()=>{
- const c=await caches.open(v)
- // Revalidate the UI on upgrades even if HTTP cache entries are still fresh.
- // Preserve the default cache policy for models and keep active recordings on their current version.
- const request=path=>path==='./codec/decoder.wasm'||/\.(?:html|m?js|css|webmanifest)$/.test(path)
-  ? new Request(path,{cache:'no-cache'}) : path
- for(let i=0;i<assets.length;i+=4)await c.addAll(assets.slice(i,i+4).map(request))
- await c.put('./',await c.match('./index.html'))
-})()))
-self.addEventListener('activate',e=>e.waitUntil((async()=>{
- for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==v)await caches.delete(k)
- await clients.claim()
-})()))
-self.addEventListener('fetch',e=>{
- if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope))e.respondWith(caches.open(v).then(async c=>await c.match(e.request,{ignoreSearch:true})||fetch(e.request)))
-})
-''')
+"""Build the web cache manifest. Model downloads must not block UI upgrades."""
+import hashlib
+import json
+from pathlib import Path
+
+web = Path('web')
+core, models = [], []
+for file in sorted(web.rglob('*')):
+    if not file.is_file() or file.name in {'sw.js', '.nojekyll', 'update.html'}:
+        continue
+    if file.parent.name == 'codec' and file.suffix not in {'.mjs', '.wasm', '.txt'}:
+        continue
+    path = './' + file.relative_to(web).as_posix()
+    optional = (path.startswith(('./whisper/', './e5/', './ws/')) or
+                file.suffix in {'.bin', '.traineddata', '.gguf'} or
+                (file.suffix == '.wasm' and file.parent.name != 'codec') or
+                file.name == 'tesseract-core-lstm.wasm.js')
+    (models if optional else core).append(path)
+
+
+def revision(paths):
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.encode())
+        digest.update(hashlib.sha256((web / path).read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
+(web / 'sw.js').write_text('const core=' + json.dumps(core) +
+    '\nconst models=' + json.dumps(models) +
+    "\nconst uiRevision='" + revision(core) + "',modelRevision='" + revision(models) + "'\n" +
+    Path('service-worker.js').read_text())
