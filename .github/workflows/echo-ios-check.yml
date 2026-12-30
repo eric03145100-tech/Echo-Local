@@ -1,0 +1,105 @@
+name: Echo iOS build and simulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/echo-ios-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    if: github.repository == 'eric03145100-tech/Echo-Local' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: Echo-iOS
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: Echo-iOS
+
+      - name: Run Swift tests without network credentials
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          plutil -lint Info.plist
+          xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" \
+            App/Assistant.swift Tests/AssistantTests.swift -o "$RUNNER_TEMP/assistant-tests"
+          "$RUNNER_TEMP/assistant-tests"
+
+      - name: Build for physical iOS devices without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet -project EchoRecorder.xcodeproj -scheme EchoRecorder \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/device" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/EchoRecorder.app"
+          test -x "$app/EchoRecorder"
+          cmp App/academic.json "$app/academic.json"
+          xcrun lipo "$app/EchoRecorder" -verify_arch arm64
+          test ! -e "$app/embedded.mobileprovision"
+          cd "$RUNNER_TEMP"
+          mkdir Payload
+          ditto "$app" Payload/EchoRecorder.app
+          ditto -c -k --keepParent Payload Echo-unsigned.ipa
+          unzip -tq Echo-unsigned.ipa
+          shasum -a 256 Echo-unsigned.ipa
+          echo "Unsigned device IPA verified. Requires Apple provisioning and signing before installation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build, install and launch in iPhone Simulator
+        run: |
+          set -euo pipefail
+          project=(-project EchoRecorder.xcodeproj -scheme EchoRecorder)
+          xcodebuild "${project[@]}" -showdestinations > "$RUNNER_TEMP/destinations.txt"
+          device=$(python3 - "$RUNNER_TEMP/destinations.txt" <<'PY'
+          import re, sys
+          rows = []
+          for line in open(sys.argv[1]):
+              if 'Ineligible destinations' in line:
+                  break
+              info = dict(re.findall(r'(platform|id|name|OS):\s*([^,}]+)', line))
+              if info.get('platform','').strip() == 'iOS Simulator' and info.get('name','').startswith('iPhone'):
+                  rows.append(info)
+          if not rows:
+              raise SystemExit("Xcode has no available iPhone simulator")
+          choice = max(rows, key=lambda x: (x['name'].strip() == 'iPhone 16 Pro Max', tuple(map(int, re.findall(r'\d+', x['OS'])))))
+          print(choice['name'], 'iOS', choice['OS'], file=sys.stderr)
+          print(choice['id'].strip())
+          PY
+          )
+          xcrun simctl bootstatus "$device" -b
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcodebuild -quiet "${project[@]}" -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/simulator" build
+          app="$RUNNER_TEMP/simulator/Build/Products/Debug-iphonesimulator/EchoRecorder.app"
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          xcrun simctl install "$device" "$app"
+          result=$(xcrun simctl launch "$device" "$bundle")
+          echo "$result"
+          pid=${result##* }
+          [[ "$pid" =~ ^[0-9]+$ ]]
+          sleep 8
+          kill -0 "$pid"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/echo-start.png"
+          test -s "$RUNNER_TEMP/echo-start.png"
+          sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/echo-start.png"
+          shasum -a 256 "$RUNNER_TEMP/echo-start.png"
+          kill -0 "$pid"
+          echo "Echo launched on iPhone Simulator and remained running for 8 seconds. No physical device tested." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the unsigned app and simulator evidence for one day
+        uses: actions/upload-artifact@v4
+        with:
+          name: Echo-iOS-unsigned-and-simulator
+          path: |
+            ${{ runner.temp }}/Echo-unsigned.ipa
+            ${{ runner.temp }}/echo-start.png
+          retention-days: 1
+          if-no-files-found: error
