@@ -1,17 +1,30 @@
-// One worker per import. Only the chosen local file is available to the decoder.
-import EchoDecoder from './codec/decoder.mjs'
+// The selected File stays with the page. Asyncify suspends FFmpeg until
+// each range or PCM acknowledgement arrives. At most one request is pending.
+import EchoDecoder from './codec/decoder.mjs?v=1.0.2'
 
-self.onmessage=async ({data:file})=>{
+let resume
+function request(data,transfer=[]){
+  return new Promise(resolve=>{
+    resume=resolve
+    self.postMessage(data,transfer)
+  })
+}
+self.onmessage=async ({data})=>{
+  if(resume){
+    const complete=resume
+    resume=null
+    complete(data)
+    return
+  }
   try{
-    const reader=new FileReaderSync()
     const decoder=await EchoDecoder({
-      read(offset,count){
-        return new Uint8Array(reader.readAsArrayBuffer(file.slice(offset,offset+count)))
-      },
-      pcm(samples){self.postMessage({samples},[samples.buffer])},
-      printErr(){} // FFmpeg diagnostics can include private file metadata.
+      locateFile:name=>new URL('./codec/'+name+'?v=1.0.2',import.meta.url).href,
+      read:(offset,count)=>request({offset,count}),
+      pcm:samples=>request({samples},[samples.buffer]),
+      printErr(){} // Diagnostics may contain private metadata.
     })
-    self.postMessage({status:decoder._decode(file.size)})
+    const status=await decoder.ccall('decode','number',['number'],[data.size],{async:true})
+    self.postMessage({status})
   }catch(e){
     self.postMessage({status:e instanceof RangeError?3:2})
   }

@@ -4,7 +4,8 @@ The decoder module and its C interface in this folder are distributed
 under the same terms. See LICENSE.txt. There is no warranty.
 
 The complete unmodified library source is included in ffmpeg-8.1.4.tar.xz
-from https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz. The module uses
+from https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz. The bridge uses Asyncify to read file ranges and wait for each batch of
+PCM to be accepted by the page before continuing. The module uses
 libavformat, libavcodec, libswresample and libavutil. Network protocols,
 GPL components, nonfree components and external codec libraries are disabled.
 

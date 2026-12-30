@@ -43,7 +43,8 @@ export function mountImports({$,modal,doc,active,blocked,say,handlers}){
       <div id="fileChoice" hidden><strong id="fileName"></strong><p id="importHint"></p>
         <div id="txtOptions" hidden><label>原錄音日期<input id="importDay" type="date" min="1970-01-01"></label></div>
         <div class="row"><button id="fileApply" class="primary"></button><button id="textAsNotes">另存手記</button></div>
-      </div><div id="importProgress" role="status"></div><div id="importError" role="alert"></div></div>`)
+      </div><div id="readingFile" hidden><strong id="readingName"></strong>
+        <p id="importProgress" role="status"></p><button id="cancelRead" type="button">取消匯入</button></div><div id="importError" role="alert"></div></div>`)
     const pick=$('importPicker'),zone=$('dropFiles'),error=$('importError'),panel=$('importPanel')
     const choice=$('fileChoice'),asNotes=$('textAsNotes'),apply=$('fileApply'),date=$('importDay')
     const current=()=>panel.isConnected&&$('dialog').open&&doc()===target&&active()===recording
@@ -68,11 +69,24 @@ export function mountImports({$,modal,doc,active,blocked,say,handlers}){
           const controller=new AbortController(),cancel=()=>controller.abort()
           const dialog=$('dialog')
           dialog.addEventListener?.('close',cancel)
+          const reading=$('readingFile'),stop=$('cancelRead')
+          const wasChoosing=!choice.hidden
+          $('readingName').textContent=file.name
+          choice.hidden=zone.hidden=$('formats').hidden=true
+          reading.hidden=stop.hidden=false
+          stop.onclick=()=>{cancel();close()}
           progress.textContent='正在讀取音軌…'
           try{
-            await handlers.media(file,kind==='append',controller.signal,msg=>progress.textContent=msg)
+            await handlers.media(file,kind==='append',controller.signal,(msg,saved)=>{
+              progress.textContent=msg
+              if(saved)stop.hidden=true
+            })
           }finally{
             dialog.removeEventListener?.('close',cancel)
+            reading.hidden=true
+            zone.hidden=false
+            choice.hidden=!wasChoosing
+            $('formats').hidden=wasChoosing
             progress.textContent=''
           }
         }else await handlers[kind](file)

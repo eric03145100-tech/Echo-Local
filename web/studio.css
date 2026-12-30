@@ -651,3 +651,12 @@ input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, sel
   #rail header { gap:7px }
   #rail header button { padding-inline:9px }
 }
+
+#readingFile{padding:16px 0 2px;text-align:center;overflow-wrap:anywhere}
+#readingName{display:block;font-size:17px;line-height:1.6}
+#importProgress{margin:12px 0 20px;min-height:1.7em}
+#cancelRead{min-height:44px;min-width:130px}
+@media(pointer:coarse){
+ #dialog:has(#importPanel) input,#dialog:has(#importPanel) button{font-size:16px}
+ #dialog:has(#importPanel){max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}

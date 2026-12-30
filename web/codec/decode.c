@@ -11,19 +11,19 @@
 enum { IO_SIZE = 128 * 1024, RATE = 16000, BATCH = 12 * RATE };
 
 // Look up heap views after each JS call, as WASM memory can grow.
-EM_JS(int, read_bytes, (double offset, int count, uint8_t *dest), {
+EM_ASYNC_JS(int, read_bytes, (double offset, int count, uint8_t *dest), {
     try {
-        const bytes = Module['read'](offset, count);
+        const bytes = await Module['read'](offset, count);
         if (bytes.length !== count) return 2;
         HEAPU8.set(bytes, dest >>> 0);
         return 0;
     } catch (e) { return e instanceof RangeError ? 3 : 2; }
 });
 
-EM_JS(int, send_pcm, (const int16_t *samples, int count), {
+EM_ASYNC_JS(int, send_pcm, (const int16_t *samples, int count), {
     try {
         const start = samples >>> 1;
-        Module['pcm'](HEAP16.slice(start, start + count));
+        await Module['pcm'](HEAP16.slice(start, start + count));
         return 0;
     } catch (e) { return e instanceof RangeError ? 3 : 2; }
 });
