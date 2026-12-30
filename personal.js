@@ -32,11 +32,12 @@ export async function initPersonal(io,busy){
  toggle.onchange=()=>{
   enabled=toggle.checked;localStorage.echoPersonal=enabled?'on':'off'
   if(!enabled){pending.clear();saveQueue()}
+  window.dispatchEvent(new CustomEvent('echo-personal'))
   status()
  }
  box.querySelector('button').onclick=async()=>{
-  if(!confirm('清除這台裝置的個人語言模型並暫停學習？原始筆記不變。'))return
-  toggle.checked=false;toggle.onchange();cache=null;history=[];notice=''
+  if(!confirm('清除這台裝置的個人語言模型和語音微調，並暫停學習？原始筆記不變。'))return
+  toggle.checked=false;toggle.onchange();window.dispatchEvent(new CustomEvent('echo-personal',{detail:'clear'}));cache=null;history=[];notice=''
   try{await store.put(key,[])}catch{notice='無法清除本機權重，請重試'}
   status()
  }

@@ -1,3 +1,4 @@
+import {initSpeech} from './speech.js'
 import {study,scope} from './academics.js'
 import {mountNetwork} from './network.js'
 import {mountStorage} from "./storage.js"
@@ -85,7 +86,7 @@ const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r)}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {course:s?.course||'',campus:s?.campus||'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){$('play').pause();noteTime=null;s=a;for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();render();if(s.parts)await replay()}
+async function load(a){$('play').pause();noteTime=null;s=a;for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -96,7 +97,7 @@ const school=study({data:{...academic,industry},terms,fields,fieldName,short,stu
  original:d=>[...(d.custom||'').split(/[,、，\n]/),...(misc[d.field]||'').split(' '),...(student()?[]:hints[d.industry.charCodeAt(0)-65].split(' '))].map(t=>t.trim()).filter(Boolean),
  corrections:d=>rules.filter(r=>r.field===scope(d)).map(r=>r.to),
  selectField:d=>{
-  Object.assign(s,d);fieldsFor(d.field);select();read();queueFit(s);school.activate();save();render()
+  Object.assign(s,d);fieldsFor(d.field);select();read();queueFit(s);school.activate();save().then(()=>speech.focus());render()
  },
  update:(changed=true)=>{
   if(!s)return
@@ -152,7 +153,7 @@ for(let k of controls)$(k).onchange=()=>{
  if(change){s.course='';s.campus='';select()}
  preview();read()
  if(change){queueFit(s);school.activate()}
- save();render()
+ save().then(()=>{if(change||k==='lang')speech.focus()});render()
 }
 $('note').oninput=()=>{if(active)noteTime=$('note').value?(noteTime??at()):null;save()}
 $('views').onclick=e=>{if(e.target.tagName==='BUTTON'){view=[...$('views').children].indexOf(e.target);render()}}
@@ -166,8 +167,8 @@ $('feed').onclick=e=>{
  modal('核對與修正','<textarea id="edit" rows="5"></textarea><div class="row"><button id="apply" class="primary">儲存修正</button><button id="undo">回到原稿</button><button id="forget">刪除這筆</button></div><hr><small>選填一組要記住的錯詞。僅在此領域推薦，絕不擅改原稿。</small><input id="wrong" placeholder="誤聽的詞"><input id="correct" placeholder="正確的詞"><button id="teach">確認學習</button><p id="feedback"></p>')
  $('edit').value=r.text
  $('undo').onclick=()=>$('edit').value=r.original??r.text
- $('apply').onclick=()=>{r.original??=r.text;r.text=$('edit').value;if(r.text.trim())r.unknown=false;school.capture(r);r.hits=match(r.text);save();queueFit(s);render();$('dialog').close()}
- $('forget').onclick=()=>{if(confirm('刪除這筆紀錄和附圖？')){s.events=s.events.filter(x=>x!==r);save();queueFit(s);render();$('dialog').close()}}
+ $('apply').onclick=()=>{r.original??=r.text;r.text=$('edit').value;if(r.text.trim())r.unknown=false;school.capture(r);r.hits=match(r.text);const d=s;save().then(()=>speech.review(d,r));queueFit(s);render();$('dialog').close()}
+ $('forget').onclick=()=>{if(confirm('刪除這筆紀錄和附圖？')){s.events=s.events.filter(x=>x!==r);save().then(()=>speech.focus());queueFit(s);render();$('dialog').close()}}
  $('teach').onclick=()=>{let from=$('wrong').value.trim(),to=$('correct').value.trim();if(!from||!to||from===to||!(r.original??r.text).includes(from))return $('feedback').textContent='請填入原稿中實際出現的錯詞與正確用字。'
  let v=rules.find(x=>x.field===scope(s)&&x.from===from&&x.to===to);if(v)v.n++;else rules.push({field:scope(s),from,to,n:1});put('rules',rules);school.refresh();$('feedback').textContent='已學習，請確認修正稿再儲存。';$('edit').value=$('edit').value.replaceAll(from,to);render()}
 }
@@ -185,8 +186,15 @@ function updateEngine(){
 }
 function work(){
  if(running||!queue.length)return
+ speech.interrupt()
  let job=queue.shift();running=true
+ const weights=job.baseOnly?null:speech.current(s)
+ if(worker&&weights!==voiceVersion)releaseVoice()
+ voiceVersion=weights
  function settle(text,error){
+  if(error&&weights){
+   releaseVoice();running=false;queue.unshift({...job,baseOnly:true});work();return
+  }
   if(!job.warm){
    let t=text?tw(text):''
    let row=event('錄音初稿',t||'不清楚（無法辨識或無語音，請回聽）','',job.t,{end:job.end,hits:match(t),unknown:!t})
@@ -199,7 +207,7 @@ function work(){
   worker??=new Worker('./voice.js',{type:'module'})
   worker.onerror=e=>settle('',e.message||'無法啟動語音引擎')
   worker.onmessage=e=>settle(e.data.text,e.data.error)
-  worker.postMessage({pcm:job.pcm,lang:s.lang})
+  worker.postMessage({pcm:job.pcm,lang:s.lang,weights})
  }catch(e){settle('',e.message)}
 }
 function enqueue(j){queue.push(j);pending++;updateEngine();work()}
@@ -220,6 +228,7 @@ function flush(){
 }
 function accept(a){chunk.push(a);n+=a.length;samples+=a.length;if(n>=192000)flush();$('time').textContent=clock(offset+samples/16000)}
 async function begin(){
+ speech.interrupt()
  if(modelBusy()||processing||pending||building)return say('請等候前一項處理結束。')
  try{
  ctx=new AudioContext({sampleRate:16000});await ctx.resume()
@@ -460,7 +469,7 @@ $('history').onclick=guard(async()=>{
  if(open){if(r.trash)return alert('請先還原此檔案。');await load(r);$('dialog').close();say('已開啟 '+filename(r));window.echoPanel(r.parts?3:4)}
  else if(rename){let v=prompt('檔名',filename(r));if(v?.trim()){r.title=v.trim();await change(r)}}
  else if(r.trash||confirm('移入垃圾桶？可從垃圾桶還原。')){
-  r.trash=!r.trash;await persist(r);queueFit(r);if(k===s.id)await load(empty());show()
+  r.trash=!r.trash;await persist(r);await speech.focus();queueFit(r);if(k===s.id)await load(empty());show()
  }
  }
 })
@@ -538,6 +547,9 @@ $('speakers').onclick=guard(async()=>{
  }catch(e){$('whoState').textContent=e.message}finally{w?.terminate();processing--}
 })
 window.addEventListener('unhandledrejection',e=>say('操作未完成 · '+String(e.reason?.message||e.reason)))
+let voiceVersion=null
+const releaseVoice=()=>{worker?.terminate();worker=null;voiceVersion=null}
+const speech=await initSpeech({doc:()=>s,get,put,scope,busy:()=>busy()||modelBusy(),release:releaseVoice}).catch(()=>({focus(){},interrupt(){},review(){},current(){return null}}))
 await school.init()
 const first=school.last()
 if(first)fieldsFor(first.field)
