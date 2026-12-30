@@ -13,7 +13,7 @@ jobs:
   ios:
     if: github.repository == 'eric03145100-tech/Echo-Local' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -56,27 +56,40 @@ jobs:
         run: |
           set -euo pipefail
           project=(-project EchoRecorder.xcodeproj -scheme EchoRecorder)
-          xcodebuild "${project[@]}" -showdestinations > "$RUNNER_TEMP/destinations.txt"
-          device=$(python3 - "$RUNNER_TEMP/destinations.txt" <<'PY'
-          import re, sys
-          rows = []
-          for line in open(sys.argv[1]):
-              if 'Ineligible destinations' in line:
-                  break
-              info = dict(re.findall(r'(platform|id|name|OS):\s*([^,}]+)', line))
-              if info.get('platform','').strip() == 'iOS Simulator' and info.get('name','').startswith('iPhone'):
-                  rows.append(info)
-          if not rows:
-              raise SystemExit("Xcode has no available iPhone simulator")
-          choice = max(rows, key=lambda x: (x['name'].strip() == 'iPhone 16 Pro Max', tuple(map(int, re.findall(r'\d+', x['OS'])))))
-          print(choice['name'], 'iOS', choice['OS'], file=sys.stderr)
-          print(choice['id'].strip())
+          xcrun simctl list runtimes
+          cat > "$RUNNER_TEMP/pick.py" <<'PY'
+          import subprocess, json, sys, re
+          def listing(kind):
+              return json.loads(subprocess.check_output(["xcrun","simctl","list",kind,"-j"]))[kind]
+          choices = [r for r in listing("runtimes") if r.get("isAvailable") and r["name"].startswith("iOS ") and int(r["version"].split(".")[0])>=16]
+          if not choices: sys.exit(1)
+          runtime = max(choices, key=lambda r:tuple(int(i) for i in re.findall(r'\d+',r["version"])))
+          devices = [x for x in listing("devices").get(runtime["identifier"],[]) if x.get("isAvailable") and x["name"].startswith("iPhone")]
+          if devices:
+              d = max(devices,key=lambda x:(x["name"]=="iPhone 16 Pro Max","Pro Max" in x["name"]))
+              print(d["name"],runtime["name"],file=sys.stderr)
+              print(d["udid"])
+          else:
+              types = [x for x in runtime.get("supportedDeviceTypes",listing("devicetypes")) if x["name"].startswith("iPhone")]
+              t=max(types,key=lambda x:(x["name"]=="iPhone 16 Pro Max","Pro Max" in x["name"]))
+              print(t["name"],runtime["name"],file=sys.stderr)
+              subprocess.run(["xcrun","simctl","create","Echo QA",t["identifier"],runtime["identifier"]],check=True)
           PY
-          )
+          if ! device=$(python3 "$RUNNER_TEMP/pick.py"); then
+            latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+            export DEVELOPER_DIR="$latest/Contents/Developer"
+            xcodebuild -version
+            xcrun simctl list runtimes
+            if ! device=$(python3 "$RUNNER_TEMP/pick.py"); then
+              xcodebuild -downloadPlatform iOS
+              device=$(python3 "$RUNNER_TEMP/pick.py")
+            fi
+          fi
+          [[ "$device" =~ ^[0-9A-Fa-f-]+$ ]]
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcodebuild -quiet "${project[@]}" -configuration Debug \
-            -destination "platform=iOS Simulator,id=$device" \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath "$RUNNER_TEMP/simulator" build
           app="$RUNNER_TEMP/simulator/Build/Products/Debug-iphonesimulator/EchoRecorder.app"
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
@@ -95,6 +108,7 @@ jobs:
           echo "Echo launched on iPhone Simulator and remained running for 8 seconds. No physical device tested." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the unsigned app and simulator evidence for one day
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Echo-iOS-unsigned-and-simulator
