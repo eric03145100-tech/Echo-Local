@@ -1,3 +1,4 @@
+import {mountGain} from './gain.mjs'
 import {mountVideo,isVideoFile} from './video.mjs'
 import {langName,mountLanguages,mountPrecision} from './languages.mjs'
 import {mountTags,tagsOf,fileLabels,fileMatch} from './tags.mjs'
@@ -96,7 +97,7 @@ const reserve=safety({put,get,keys,recover,remove:k=>io('delete',k),ui:say})
 function persist(r){r.rev=id();r.updated=Date.now();return put('s'+r.id,r).then(k=>{desk?.changed(r);return k})}
 function save(){read();invalidate();return persist(s).catch(()=>say('儲存失敗，請確認剩餘空間並立即備份。'))}
 function empty(){return {tags:[],course:'',campus:'',id:id(),created:Date.now(),folder:'',events:[],parts:0,length:0,custom:'',job:'',updated:Date.now(),title:'',role:$('role').value,industry:$('industry').value,field:student()?general:$('field').value,template:$('template').value,lang:$('lang').value}}
-async function load(a){media.clear();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
+async function load(a){media.clear();gain.reset();$('play').pause();noteTime=null;s=a;s.tags=tagsOf(s.tags);if(clipurl){URL.revokeObjectURL(clipurl);clipurl='';$('play').removeAttribute('src');$('play').load()}for(const k of ['course','campus'])s[k]=typeof s[k]==='string'?s[k].slice(0,200):'';focusField(scope(s));s.created??=s.updated;$('whoState').textContent='';$('rec').textContent=s.parts?'● 繼續錄音':'● 開始錄音';$('role').value=s.role;sectors(s.industry);fieldsFor(s.field);register(s.template,s.templateSections);select(s.template);for(let k of controls)$(k).value=s[k];if($('lang').selectedIndex<0)$('lang').value='';s.lang=$('lang').value;languages.hint();$('note').value=s.draft||'';view=0;offset=s.length;last=s.length;queue=[];finish=false;$('page').textContent='課前準備';$('links').innerHTML='';$('time').textContent=clock(s.length);$('play').hidden=true;$('transport').hidden=true;invalidate();await school.activate();await speech.focus();render();if(s.parts)await replay()}
 const busy=()=>active||processing||pending||building
 function guard(fn){return async()=>{if(busy())return say('請先結束錄音，並等候檔案與辨識處理完成。');return fn()}}
 function at(){return active?offset+samples/16000:s.length||null}
@@ -232,7 +233,7 @@ function work(){
   worker.postMessage({pcm:job.pcm,lang:s.lang,weights,turbo:useTurbo(),allowTai:s.lang==='nan'&&languages.granted()})
  }catch(e){settle('',e.message)}
 }
-function enqueue(j){queue.push(j);pending++;updateEngine();work()}
+function enqueue(j){if(j.pcm)j.pcm=gain.prepare(j.pcm);queue.push(j);pending++;updateEngine();work()}
 $('warm').onclick=guard(()=>{if(!languages.consent())return;delete $('engine').dataset.err;say(s.lang==='nan'?'正在檢查台語助手…':useTurbo()?'正在檢查多語助手…':'正在載入裝置端模型…');enqueue({warm:true})})
 let chunk=[],n=0,wake,energy=Array(92).fill(0)
 function drawWave(level=0){energy.push(level);energy.shift();let c=$('wave').getContext('2d');c.clearRect(0,0,720,108);energy.forEach((x,i)=>{let h=active?Math.max(4,Math.min(x*300,102)):5+Math.abs(Math.sin(i*.49)*Math.cos(i*.132))*49;c.fillStyle=active?'#90e3bd':'#548381';c.fillRect(i*8,54-h/2,4,h)})}
@@ -260,9 +261,9 @@ async function begin(){
  offset=s.length;samples=0;active=true;reserve.begin(stream,s)
  let src=ctx.createMediaStreamSource(stream)
  processor=ctx.createScriptProcessor(4096,1,1)
- processor.onaudioprocess=e=>{if(!active||paused)return;let a=e.inputBuffer.getChannelData(0).slice();drawWave(Math.max(...a));accept(a)}
+ processor.onaudioprocess=e=>{if(!active||paused)return;let a=e.inputBuffer.getChannelData(0).slice();drawWave(gain.level(a));accept(a)}
  src.connect(processor);processor.connect(ctx.destination)
- openStudio();$('rec').textContent='回到錄音';$('lamp').textContent='錄音中';$('play').pause()
+ openStudio();$('rec').textContent='回到錄音';gain.recording();$('play').pause()
  stream.getAudioTracks()[0].onmute=()=>{if(active&&!paused){s.failed=true;event('收音異常','麥克風暫時無聲，請確認權限與音源。','',at(),{star:true});say('收音中斷，請檢查麥克風。')}}
  stream.getAudioTracks()[0].onunmute=()=>{if(active&&!paused)say('麥克風已恢復，請回聽中斷前後的錄音。')}
  stream.getAudioTracks()[0].onended=()=>{if(active){$('dialog').close();s.failed=true;stop();alert('麥克風中斷，請確認音檔。')}}
@@ -287,7 +288,7 @@ async function audio(){
  }
  return wav(blocks)
 }
-async function replay(){const d=s;let b=await audio();if(d!==s)return;$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value)}
+async function replay(){const d=s;let b=await audio();if(d!==s)return;$('links').innerHTML='';if(clipurl)URL.revokeObjectURL(clipurl);clipurl=link($('links'),'原音.wav',b).href;$('play').src=clipurl;$('play').hidden=false;$('transport').hidden=false;$('play').playbackRate=Number($('rate').value);gain.attach(b,clipurl)}
 async function stop(){
  if($('note').value.trim())writeNote()
  reserve.end(at());active=false;closeStudio();window.echoPanel(4);processor.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close();wake?.release()
@@ -647,6 +648,7 @@ $('retryText').onclick=async()=>{
  finally{processing--;delete button.dataset.running;button.textContent='重新轉寫';updateEngine()}
 }
 
+const gain=mountGain({$,wav,link,active:()=>active,modeLocked:()=>!!processing})
 const languages=mountLanguages($('lang'),$('langInfo'))
 const useTurbo=mountPrecision($('lang'),$('langInfo'),busy,say)
 const media=mountVideo({
