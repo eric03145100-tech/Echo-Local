@@ -58,6 +58,7 @@
 			<key>children</key>
 			<array>
 				<string>000000000000000000000006</string>
+				<string>000000000000000000000019</string>
 				<string>000000000000000000000011</string>
 				<string>000000000000000000000013</string>
 				<string>000000000000000000000015</string>
@@ -153,6 +154,7 @@
 				<string>000000000000000000000012</string>
 				<string>000000000000000000000014</string>
 				<string>000000000000000000000016</string>
+				<string>00000000000000000000001A</string>
 			</array>
 			<key>isa</key>
 			<string>PBXSourcesBuildPhase</string>
@@ -343,6 +345,24 @@
 		<dict>
 			<key>fileRef</key>
 			<string>000000000000000000000017</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>000000000000000000000019</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>App/VoiceGain.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>00000000000000000000001A</key>
+		<dict>
+			<key>fileRef</key>
+			<string>000000000000000000000019</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
