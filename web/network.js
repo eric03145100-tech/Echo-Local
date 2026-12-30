@@ -1,7 +1,14 @@
 // Only optional services go through this gate. Application files and the
 // loopback recording controls must remain usable while services are paused.
 const key='echo.external.v1'
-const saved=()=>{try{return localStorage.getItem(key)==='on'}catch{return false}}
+function saved(){
+ try{
+  const setting=localStorage.getItem(key)
+  // Respect explicit offline mode and old backup configurations without consent.
+  if(setting===null)return !localStorage.echoMirror&&!localStorage.autoEcho
+  return setting==='on'
+ }catch{return false}
+}
 let allowed=saved(), session=new AbortController()
 export const networkOn=()=>allowed
 export const networkSession=()=>session.signal

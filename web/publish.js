@@ -44,7 +44,7 @@ function blocks(s,review,{priority,clock,learned}){
  const tag=e=>(Number.isFinite(e.t)?'['+clock(e.t)+'] ':'')+'#'+index.get(e)+' '+(e.star?'★ ':'')+(e.label||e.kind)+'　'
  const kind=review?'考前複習':s.template
  const content=rows.filter(usable)
- const voice=rows.filter(e=>e.kind==='錄音初稿'||e.kind==='精轉')
+ const voice=rows.filter(e=>e.kind==='錄音初稿'||e.kind==='精轉'||e.subtitle===true)
  const highlights=content.filter(priority)
  out.push(['title',s.title||s.course||kind])
  if(Array.isArray(s.tags)&&s.tags.length)p(s.tags.slice(0,20).map(t=>'#'+String(t).slice(0,48)).join('　'))

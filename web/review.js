@@ -1,29 +1,29 @@
 const css=`
-#echoReview{margin:auto;width:min(840px,95vw);height:min(820px,91dvh);max-width:100vw;max-height:var(--usable,100dvh);padding:0;border:0;border-radius:20px;color:#123938;background:#faf8f1;font:16px/1.55 system-ui;overflow:hidden}
-#echoReview::backdrop{background:#102927a6}
+#echoReview{margin:auto;width:min(840px,95vw);height:min(820px,91dvh);max-width:100vw;max-height:var(--usable,100dvh);padding:0;border:0;border-radius:20px;color:var(--ink);background:var(--page);font:16px/1.55 system-ui;overflow:hidden}
+#echoReview::backdrop{background:var(--scrim)}
 #echoReview[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
 #echoReview *{box-sizing:border-box;min-width:0}
-#echoReview :is(button,select){margin:0;background:#fffefa;color:#123938;border:1px solid #cedcd6;border-radius:10px;padding:6px 10px;min-height:44px;width:auto;font:inherit;font-size:15px;white-space:nowrap;cursor:pointer}
+#echoReview :is(button,select){margin:0;background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:6px 10px;min-height:44px;width:auto;font:inherit;font-size:15px;white-space:nowrap;cursor:pointer}
 #echoReview :is(button,select):disabled{opacity:.52;cursor:default}
-#echoReview :is(button,input,select):focus-visible{outline:3px solid #c94a30;outline-offset:-3px}
+#echoReview :is(button,input,select):focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 #echoReview .rvBar{display:flex;gap:10px;align-items:center;padding:10px 18px}
 #echoReview .rvName{flex:1;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#echoReview .rvFind{padding-top:0;border-bottom:1px solid #d3dfd8}
-#echoReview input[type=search]{width:0;flex:1;min-height:44px;font:inherit;background:#fffefa;padding:7px 10px}
-#echoReview button[aria-pressed=true],#echoReview .rvPlay{background:#123938;color:white;border-color:#123938}
-#echoReview .rvList{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:pan-y pinch-zoom;background:#fffefa;padding:0 14px 12px}
-#echoReview article{border-bottom:1px solid #e3e9e3;padding:12px 6px;border-left:4px solid transparent;overflow-wrap:anywhere}
-#echoReview article[aria-current=true]{background:#edf5ef;border-left-color:#c94a30}
+#echoReview .rvFind{padding-top:0;border-bottom:1px solid var(--line)}
+#echoReview input[type=search]{width:0;flex:1;min-height:44px;font:inherit;background:var(--paper);padding:7px 10px}
+#echoReview button[aria-pressed=true],#echoReview .rvPlay{background:var(--action);color:var(--on-action);border-color:var(--action)}
+#echoReview .rvList{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:pan-y pinch-zoom;background:var(--paper);padding:0 14px 12px}
+#echoReview article{border-bottom:1px solid var(--line);padding:12px 6px;border-left:4px solid transparent;overflow-wrap:anywhere}
+#echoReview article[aria-current=true]{background:var(--chosen);border-left-color:var(--accent)}
 #echoReview article>div{display:flex;gap:8px;align-items:center}
-#echoReview article span{flex:1;font-size:14px;color:#46645f}
+#echoReview article span{flex:1;font-size:14px;color:var(--muted)}
 #echoReview article p{white-space:pre-wrap;margin:6px 2px}
 #echoReview article button:first-child{font-variant-numeric:tabular-nums;font-weight:650}
-#echoReview mark{background:#ffdbad;color:#123938}
-#echoReview .rvFoot{padding:8px 18px 12px;border-top:1px solid #d3dfd8}
+#echoReview mark{background:var(--highlight);color:var(--ink)}
+#echoReview .rvFoot{padding:8px 18px 12px;border-top:1px solid var(--line)}
 #echoReview .rvFoot .rvBar{padding:0;justify-content:center}
 #echoReview .rvMessage{font-size:14px;margin:0;text-align:center;overflow-wrap:anywhere}
 #echoReview .rvSeek{font:13px/1.2 system-ui;font-variant-numeric:tabular-nums}
-#echoReview input[type=range]{flex:1;width:0;height:38px;padding:0;margin:0;accent-color:#c94a30}
+#echoReview input[type=range]{flex:1;width:0;height:38px;padding:0;margin:0;accent-color:var(--accent)}
 #echoReview .rvPlay{min-width:74px}
 #echoReview .rvList>p{padding:20px;text-align:center}
 @media(max-width:610px),(max-height:490px){
