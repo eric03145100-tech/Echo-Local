@@ -12,8 +12,8 @@ permissions:
 jobs:
   ios:
     if: github.repository == 'eric03145100-tech/Echo-Local' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -89,7 +89,7 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcodebuild -quiet "${project[@]}" -configuration Debug \
-            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath "$RUNNER_TEMP/simulator" build
           app="$RUNNER_TEMP/simulator/Build/Products/Debug-iphonesimulator/EchoRecorder.app"
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
