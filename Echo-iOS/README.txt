@@ -1,5 +1,9 @@
-Echo Local 9.7（組建 7）｜iPhone 與 iPad
+Echo Local 9.8（組建 8）｜iPhone 與 iPad
 此套件為 iOS 16 以上的原生專案，尚未簽署。要在自己的 iPhone 或 iPad 執行，須在 Mac 上用 Xcode 及自己的 Apple 帳號簽署。另附 Simulator.command 和可選用的 XcodeGen 設定。模擬器的 App 不能安裝到實機。
+
+人聲增益
+錄好後在資料庫點一堂課，按「人聲增益」。App 會在本機將單聲道錄音另存為 .m4a.voice.wav，原音、手記與錄音流程不變。先調低播放音量，再切換原音與增益副本。轉寫使用目前選擇的版本，回聽頁底部可匯出原音，副本另有匯出按鈕。若要釋放空間，可在「檔案」移除 .voice.wav，保留 .m4a。
+以 20 毫秒為單位處理，低切約 80 Hz，依音量自動調整增益，放大上限 24 dB。停頓時減少增益，限制音量尖峰。背景人聲和風扇聲也可能放大，無法補回漏錄或嚴重破音。每小時約 318 MB，需保留足夠空間，完成前請保持回聽頁開啟。
 
 裝置端轉寫
 在回聽頁選擇裝置支援的語言並授權轉寫。只使用 Apple 裝置端辨識，實際支援依系統與已下載的語音資源而定。若沒有合適語言，請匯出錄音，再到 https://eric03145100-tech.github.io/Echo-Local/?audio=open 匯入。台語助手需要電腦。保留原音並核對初稿，關閉前請先複製或分享文字。
@@ -54,6 +58,7 @@ OpenAI GPT、Google Gemini、Anthropic Claude 會用你的金鑰查詢模型清�
 
 驗收
 在專案目錄執行 bash Tests/InstallTests.sh 可模擬 11 種安裝流程。這項測試不會連上 Apple、註冊裝置或安裝 App，實際簽署和錄音仍須在自己的裝置上驗證。Mac 可在本目錄執行下列指令檢查筆記搜尋、四家模型清單篩選、請求格式、文字回覆及拒絕送出流程，測試全程離線。
+xcrun swiftc -parse-as-library App/VoiceGain.swift Tests/VoiceGainTests.swift -o /tmp/EchoVoiceGainTests && /tmp/EchoVoiceGainTests
 xcrun swiftc -parse-as-library App/Assistant.swift Tests/AssistantTests.swift -o /tmp/EchoAssistantTests && /tmp/EchoAssistantTests
 
 另以 Xcode 26 建置，確認不支援 Apple Intelligence 的裝置顯示本機筆記搜尋，在支援且模型就緒的真機驗證離線生成。錄音後先略過分類，到回聽頁填入「生物學」「期中考、作業」，確認重開後可搜尋並回聽。點「開源模型 · Echo 網頁版」時核對網址僅含 models=open。
